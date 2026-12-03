@@ -1,0 +1,168 @@
+name: Disposable Supabase PostgreSQL preflight
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-disposable-db-preflight
+  cancel-in-progress: false
+
+jobs:
+  cli:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Keep npm execution on a separate runner that has no environment secrets.
+      - name: Verify pinned Supabase CLI
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/supabase-cli
+        run: |
+          version="$(npm exec --yes --package supabase@3.5.0 -- supabase --version)"
+          test "$version" = "3.5.0"
+          printf 'Supabase CLI %s\n' "$version"
+
+  postgres:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    needs: cli
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: supabase-disposable
+    steps:
+      # No checkout, workflow inputs, downloaded scripts, or third-party actions.
+      - name: Check disposable PostgreSQL in a read-only transaction
+        env:
+          DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          from urllib.parse import parse_qsl, unquote, urlsplit
+
+          def fail(message):
+              raise SystemExit(message)
+
+          ref = "lrqqronkzseghtidunhc"
+          uri = os.environ.pop("DISPOSABLE_SUPABASE_DB_URL", "")
+          if not uri:
+              fail("DISPOSABLE_SUPABASE_DB_URL is missing.")
+          try:
+              target = urlsplit(uri)
+              host = target.hostname or ""
+              port = target.port
+              user = unquote(target.username or "")
+              password = unquote(target.password or "")
+              options = parse_qsl(target.query, strict_parsing=True)
+          except ValueError:
+              fail("Invalid disposable database URI.")
+
+          if (
+              target.scheme not in {"postgres", "postgresql"}
+              or not re.fullmatch(r"aws-[0-9]+-ap-southeast-1\.pooler\.supabase\.com", host)
+              or port != 5432
+              or user != f"postgres.{ref}"
+              or target.path != "/postgres"
+              or target.fragment
+              or options not in ([], [("sslmode", "require")], [("sslmode", "verify-full")])
+              or not password
+              or any(ord(c) < 32 or ord(c) == 127 for c in password)
+          ):
+              fail("Refusing a URI outside the approved disposable Singapore session pooler target.")
+
+          psql = shutil.which("psql")
+          ca = "/etc/ssl/certs/ca-certificates.crt"
+          if not psql or not os.path.isfile(ca):
+              fail("The hosted runner is missing psql or its system CA bundle.")
+
+          # Pass validated fields to libpq without printing the URI or using it in argv.
+          conn = {
+              "PATH": os.environ["PATH"],
+              "LC_ALL": "C",
+              "PGHOST": host,
+              "PGPORT": "5432",
+              "PGUSER": user,
+              "PGDATABASE": "postgres",
+              "PGPASSWORD": password,
+              "PGSSLMODE": "verify-full",
+              "PGSSLROOTCERT": ca,
+              "PGCONNECT_TIMEOUT": "10",
+          }
+          sql = r"""
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout = '10s';
+          SET LOCAL search_path = pg_catalog;
+
+          SELECT json_build_object(
+            'read_only', current_setting('transaction_read_only') = 'on',
+            'database_matches', current_database() = 'postgres',
+            'role_matches', current_user = 'postgres',
+            'postgres_major', current_setting('server_version_num')::int / 10000,
+            'auth_users_exists', to_regclass('auth.users') IS NOT NULL,
+            'profiles_exists', to_regclass('public.profiles') IS NOT NULL,
+            'identity_private_exists', to_regnamespace('identity_private') IS NOT NULL,
+            'public_table_count', (SELECT count(*) FROM pg_tables WHERE schemaname = 'public'),
+            'backend_tls', (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())
+          );
+
+          SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS history_exists \gset
+          \if :history_exists
+            SELECT json_build_object('history_table_exists', true, 'migration_count', count(*))
+            FROM supabase_migrations.schema_migrations;
+          \else
+            SELECT json_build_object('history_table_exists', false, 'migration_count', 0);
+          \endif
+          ROLLBACK;
+          """
+
+          try:
+              result = subprocess.run(
+                  [psql, "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1"],
+                  input=sql, env=conn, capture_output=True, text=True, timeout=35,
+              )
+          except subprocess.TimeoutExpired:
+              fail("PostgreSQL preflight timed out.")
+          if result.returncode:
+              diagnostic = result.stderr.lower()
+              for needle, message in (
+                  ("certificate", "PostgreSQL TLS certificate or hostname verification failed."),
+                  ("password authentication failed", "The disposable database credential was rejected."),
+                  ("tenant or user not found", "The pooler rejected the disposable project or database user."),
+                  ("timeout", "PostgreSQL connectivity or query timed out."),
+                  ("could not translate host", "The pooler hostname could not be resolved."),
+                  ("connection refused", "The pooler refused the PostgreSQL connection."),
+              ):
+                  if needle in diagnostic:
+                      fail(message)
+              fail("PostgreSQL preflight failed. Raw database diagnostics are withheld.")
+
+          try:
+              catalog, history = [json.loads(line) for line in result.stdout.splitlines() if line]
+          except (ValueError, TypeError):
+              fail("The preflight returned unexpected output.")
+          expected = {
+              "read_only": True,
+              "database_matches": True,
+              "role_matches": True,
+              "postgres_major": 17,
+              "auth_users_exists": True,
+              "profiles_exists": False,
+              "identity_private_exists": False,
+              "public_table_count": 0,
+          }
+          if not isinstance(catalog, dict) or not isinstance(history, dict):
+              fail("The preflight returned unexpected result types.")
+          print(f"Connected to disposable project {ref} with client TLS verify-full.")
+          for key, value in expected.items():
+              print(f"{key}: {'PASS' if catalog.get(key) == value else 'FAIL'}")
+          print("Pooler-to-PostgreSQL TLS reported:", catalog.get("backend_tls") is True)
+          print("Migration history table exists:", history.get("history_table_exists") is True)
+          fresh_history = history.get("migration_count") == 0
+          print("Empty migration history:", "PASS" if fresh_history else "FAIL")
+          if not fresh_history or any(catalog.get(k) != v for k, v in expected.items()):
+              fail("The disposable database did not match the expected fresh baseline.")
+          PY
