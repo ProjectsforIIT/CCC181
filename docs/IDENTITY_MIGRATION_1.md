@@ -1,0 +1,86 @@
+# Migration 1 review packet
+
+Base commit: `4e2beec`. Status: **I1–I3 approved, awaiting disposable runtime verification**.
+
+## Decision record
+
+- Confirmed: Agent 1 alone owns canonical migrations. Isolated, synthetic-only development is authorized. The legacy Express backend and existing hosted project are outside the change scope. The one-time sale and production operational independence are established requirements.
+- Established security baseline: invite-only onboarding, disabled public signup, Admin MFA for privileged operations, live account and role checks, separation of system roles from per-email duties, least privilege, and deny-by-default database access. These constraints appear in [AGENTS](../AGENTS.md) and [Permissions](PERMISSIONS.md). They apply to the design while the exact lifecycle and access contracts await approval.
+- On 3 December 2026, the user approved I1–I3 within their decision-making scope, the D09 interim coexistence arrangement with unchanged legacy Express, and synthetic-only hosted disposable testing subject to Free slots. This approval authorizes preparing the named test targets. It does not close unrelated decisions. D05, D07 and D08 remain open, as do the remaining portions of D09.
+
+### Approved scope for Migration 1
+
+| Decision | Approved contract |
+|---|---|
+| I1, inactive starting state | A trusted provisioner creates the profile inactive. Verified invitation completion activates it through a later approved server path. An Auth identity without a profile has no application access. The initial state is approved. The proof of acceptance, expiry and reconciliation protocol can follow with Migration 2. |
+| I2, profile and system-role contract | Use UUID-linked profiles and protected Admin/Strategist roles in a private schema, as detailed below. Retain profile and authorization attribution during deactivation. Use restrictive delete behavior. No initial Admin, production fixtures, legacy password hashes, or per-email duties in the migration. |
+| I3, read and grant contract | Active authenticated users can read only their own profile projection. All client writes and all direct role reads are denied, including for an Admin. Role data stays on a non-exposed surface. |
+| Interim D09 | Keep legacy Express and its database unchanged during this work. Hosted synthetic testing is authorized subject to Free capacity. Identify and verify each new project and Agent 1’s access before any database write. |
+
+I4 and I5 remain due before Migration 2: exact invite acceptance proof and recovery, server-side AAL2 for privileged operations, allowed Strategist grant/revoke paths, immediate existing-token revocation, first and additional Admin appointment, operator recovery, and concurrent last-active-Admin protection. Production provider, pricing, contracts, staging and cutover approvals are independent of Migration 1.
+
+## Proposed canonical change
+
+File: `supabase/migrations/<UTC_TIMESTAMP>_identity_profiles_and_system_roles.sql`. Assign the timestamp after the disposable runtime is verified. Apply the schema, privilege changes and RLS in a single transaction.
+
+| Object | Proposed contract |
+|---|---|
+| `public.profiles` | `id uuid` primary key referencing `auth.users(id)` with restrictive deletion. `display_name text NOT NULL` with a nonblank check using trimmed text. `active boolean NOT NULL DEFAULT false`. `created_at timestamptz NOT NULL DEFAULT now()`. Identity and activation are server-managed. |
+| `identity_private.system_roles` | Dedicated non-exposed schema. `user_id uuid NOT NULL` references `public.profiles(id)`. `role` restricted to `admin` and `strategist`. Primary key `(user_id, role)`. `granted_by uuid` references `public.profiles(id)` with restrictive deletion and may be null only for a controlled out-of-band grant in the later operational contract. Add `granted_at timestamptz NOT NULL DEFAULT now()`. No implicit grant from Auth metadata. |
+| Profile grant and policy | Remove inherited default grants on the new object for `PUBLIC`, `anon` and `authenticated`. Grant `authenticated` SELECT only on `id`, `display_name`, `active`, and `created_at`. The single authenticated SELECT policy requires `id = auth.uid()` and `active = true`. Enable RLS at creation. No client write policy or table write privilege. |
+| Role storage and privileges | Enable RLS with no client policies. No client schema usage or role-table privileges. Review effective grants, including provider defaults and inheritance. A later trusted operation must have only the privileges it needs and verify the live caller. No callable privileged function in Migration 1. |
+
+The proposal places role records in a private schema and uses restrictive deletion to preserve attribution. These choices implement the approved I2/I3 scope. Keep invite endpoints, mutable role operations, server-side MFA, bootstrap, and last-Admin serialization for Migration 2. Preserve the current React and legacy behavior.
+
+## Synthetic fixtures and security test cases
+
+Use an operator-only test harness on an explicitly approved disposable target. Create real Auth identities via the Auth Admin API and capture their generated UUIDs. Insert the matching profiles and role rows using the disposable database operator connection. Store generated test passwords and tokens in process memory or approved secret storage. Keep fixtures separate from migrations and production. Use unique synthetic addresses for each run. No mail delivery is needed for password-token fixtures.
+
+| Fixture | Profile state | Role |
+|---|---|---|
+| Anonymous request | None | None |
+| Auth user without profile | No row | None |
+| Staff A and Staff B | Separate active records | None |
+| Pending/inactive user | Inactive record | None |
+| Strategist | Active record | Strategist |
+| Admin | Active record | Admin |
+
+Run direct REST checks with the project publishable key and real user tokens. Validate row sets and persisted state after denied requests. The operator connection is for fixtures and catalog assertions.
+
+| Check | Required result |
+|---|---|
+| Replay and catalog on two fresh databases | Both targets apply the same reviewed migration sequence. Histories and normalized catalog assertions match. Confirm PK/FKs, enum/check constraints, inactive default, RLS flags, effective privileges and exposed schemas. Compare generated types for exposed objects. |
+| Anonymous profile read and no-profile login | Anonymous profile reads return a permission denial. An authenticated user with no profile sees zero profile rows. |
+| Own and cross-user reads | Staff A and B each see only their own row. Exact-ID filters for the other person return no rows in both directions. Strategist and Admin see only their own profile through direct REST. |
+| Inactive with an existing token | Acquire a token while active, deactivate through the test operator, and retry with the same token. The old token sees zero profile rows. This tests the RLS predicate, while the privileged deactivation path remains a Migration 2 test. |
+| Direct writes and role access | Staff, Strategist, Admin and anonymous inputs cannot insert, update, or delete protected data. Apply the same check to status and role tampering. Role storage is unavailable through the public Data API. Verify zero side effects independently. |
+| Signup setting and invalid login | Direct public signup and invalid credentials are rejected. A valid synthetic password login returns a real session. Hosted Auth settings must be configured and verified independently of SQL replay. |
+| Integrity | Reject orphan profile and grant rows, duplicate grants, invalid role values, blank display names, and deletion that would break attribution. |
+| Deferred acceptance tests | Test actual invite/recovery delivery, server-side AAL1 denial and AAL2 success, Strategist revocation on an existing token through a role-gated operation, and concurrent last-Admin mutations with Migration 2. Application-table and cross-brand isolation remain pending. |
+
+## Disposable hosted alternative
+
+**Suitable for managed-database replay and real Auth/PostgREST authorization**, provided two independent fresh targets are available, their PostgreSQL major and platform settings match the intended baseline, and the runner has PostgreSQL and HTTPS access. One project can run the API matrix, but replaying against its unchanged history does not prove a second clean install. Hosted replay also leaves Docker startup, Mailpit, and local-stack parity unverified.
+
+Supabase advertises two active Free projects, 500 MB database storage per project, and inactivity pausing. Check available slots and quotas before creating anything. Supabase will stay on Free. If slots or quotas are insufficient, use a verified disposable local stack or wait for approved Free capacity. Any separate SMTP expense requires approval. [Pricing](https://supabase.com/pricing) · [Billing FAQ](https://supabase.com/docs/guides/platform/billing-faq)
+
+### Exact sequence after approval
+
+1. Have the authorized project owner confirm available Free slots and approve the two new project names, access list, region, and expiry. In the Dashboard create two fresh **Free** projects, such as `jh-identity-replay-a` and `jh-identity-replay-b`, in an approved development organization. If slots are unavailable, stop and agree on an alternative. Keep existing projects untouched.
+2. Record the exact new refs as the only allowed targets in a dedicated review workspace and secret scope. Cross-check each ref in Dashboard before any write. Use unique generated credentials. Keep the existing hosted ref, data, backups, credentials and production SMTP out of the workspace. Create no public demo or frontend deployment.
+3. On each disposable project verify PostgreSQL major 17 against the local target, baseline schemas and migration history, and availability of needed extensions. Enable the Data API for `public` only for this test, disable automatic API table grants where supported, disable public signup and anonymous sign-ins, and use exact authorized test redirects. If settings or major differ, resolve the compatibility gap before applying the migration. Restrict database access to the approved runner where supported.
+4. Verify runner HTTPS access to the new project API and its PostgreSQL connection separately. Use a direct connection where supported, or the Dashboard's session-mode pooler on port 5432 for an IPv4 runner. Use TLS and keep database credentials in the secret store. If Cloud permits HTTPS alone and blocks the database connection, use an authorized runner with both connections. [Database connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
+5. After disposable runtime verification, author and review the canonical migration. Then use CLI 3.5.0 from the isolated workspace. Authenticate with an authorized developer account. Keep the checkout unlinked and use the **explicit approved disposable ref** per command. Confirm the CLI's prompted target matches the allowlist. Do not use a blanket `--yes` or `SUPABASE_YES`.
+   - Preflight: `jh_supabase migration list --remote="$DISPOSABLE_REF"` and `jh_supabase db push --remote="$DISPOSABLE_REF" --dry-run --skip-vault`. Expect no application history and only the reviewed identity migration in the plan.
+   - Apply: `jh_supabase db push --remote="$DISPOSABLE_REF" --skip-vault`. Recheck migration history and catalog on both targets. Do not include seeds, custom roles or unrelated migrations via CLI flags. [CLI target selection](https://supabase.com/docs/guides/local-development/local-and-hosted-projects)
+6. Provision only the synthetic fixtures. Run the matrix on the disposable target and record minimal sanitized evidence. Use actual password tokens with the publishable key for API tests. Built-in hosted SMTP is limited to project team addresses and currently capped at two Auth emails per project per hour. Verify invite delivery separately using an approved email sink or custom SMTP before claiming invite/recovery acceptance. [Auth flow testing](https://supabase.com/docs/guides/auth/testing-auth-flows) · [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+7. Retain sanitized test results and revoke test credentials at expiry. The authorized owner decides when to dispose of the dedicated projects. Never reset an existing shared or hosted project to obtain a clean replay.
+
+
+## Phase 1 execution status
+
+The checkout is unlinked. CLI 3.5.0 runs, but its management project inventory request reported that authentication is required. No management token or disposable project ref is configured in this session. Free capacity, separate project identity and isolation, and HTTPS, PostgreSQL, Auth, and PostgREST access for either candidate remain unverified. The existing hosted connection cannot serve as a disposable target.
+
+Use `ccc181-dev-replay-01` and `ccc181-dev-replay-02` for the proposed projects. With two available Free slots, create both in the approved development organization. With one slot, run the first replay and retain its evidence. Leave the second pending until another slot is available or the user separately authorizes a lifecycle action on the first disposable project and the dashboard confirms that it frees capacity. With zero slots, leave provisioning pending. Never pause, reset, delete, or repurpose the existing project.
+
+Migration authoring, real authorization tests, the two independent replays, and generated database types are pending Phase 1 verification. Migration 2 remains out of scope.
