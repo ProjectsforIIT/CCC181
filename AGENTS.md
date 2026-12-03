@@ -16,6 +16,15 @@ The original `Agile.docx (1).pdf`, pp. 1–3, 7–22, is the functional baseline
 ## Existing checkout
 The existing Express, PostgreSQL and vanilla JavaScript app is the current repository baseline. The Sprint 0 brief specifies the target stack below. Resolve the foundation and cutover decisions in [D09](docs/REQUIREMENTS.md#decision-register) before changing the running system. Follow the workstream dependencies in [TASKS](docs/TASKS.md).
 
+## Supabase MCP in Codex Cloud
+
+- **Repository.** Commit [.codex/config.toml](.codex/config.toml) to the branch the Cloud environment checks out. It declares the official, project-scoped Streamable HTTP server. Keep credentials, OAuth callback URLs, and token stores outside Git. `codex mcp add` writes user-level configuration to `~/.codex/config.toml`, so a registration made inside one task does not travel with a fresh checkout.
+- **Cloud environment.** In **Settings → Codex Cloud → Environments**, use a published environment that checks out the branch containing the config. Allow HTTPS to `mcp.supabase.com` and `api.supabase.com` when network access is restricted, and publish changes needed by future tasks. Trust the reviewed repository in the Codex client that launches the task. Project configuration is ignored for untrusted checkouts. A Cloud shell’s CLI registration and the running chat’s MCP tool catalog are separate checks.
+- **Authentication.** In the Codex client that will use the server, use its MCP **Authenticate** action or run `codex mcp login supabase` from the trusted checkout. For a headless terminal, use `codex mcp login supabase --no-browser`. Open the authorization link yourself, approve access with the appropriate Supabase account, and paste the full redirect URL back into that terminal when prompted. Keep it out of chat and Git. Codex stores OAuth credentials separately from the repository. For unattended execution, Supabase supports a project-scoped access token. Use a Cloud secret binding visible to the MCP client and a user or managed Codex `bearer_token_env_var` setting if an environment owner opts into this mode.
+- **Verification.** Start a fresh task in a newly created environment from the published setup. Check that the repository config is loaded and the Supabase tools appear in that task, then call a non-mutating tool such as `get_project_url` and compare the project ref. A `codex mcp list` entry or HTTP 401 response by itself does not establish tool access.
+
+[Codex MCP configuration](https://developers.openai.com/codex/mcp) · [Codex Cloud environments](https://developers.openai.com/codex/environments/cloud-environments) · [Supabase MCP authentication](https://supabase.com/docs/guides/ai-tools/mcp)
+
 ## Target stack and coding rules
 - React + Vite + TypeScript, Tailwind CSS, shadcn/ui, React Router, React Hook Form + Zod, TanStack Query; use only needed components.
 - Supabase Auth, PostgreSQL, RLS, private Storage; SQL RPCs for transactional workflow mutations; Edge Functions for privileged account/storage operations as necessary. Cloudflare Pages, private GitHub repository. No separate Express server.
