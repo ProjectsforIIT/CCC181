@@ -15,6 +15,8 @@
 ## Problem and scope
 Manual handoffs across brands and emails cause delays, unclear responsibility and risk of work advancing without approval. The app centralizes work, approvals, revisions, deadlines, attachments and chronological history. Staff are Admin, Strategist and users assigned as Copywriter, Designer, Design Approver or Builder **per email**. One person may have different duties on different emails. Admin grants/removes strategist access, not global production roles.
 
+The confirmed delivery model is a one-time software sale with development, testing, deployment, and operational handover. Production must remain operable independently of developer devices, personal accounts, and availability. Company ownership of production infrastructure, data, billing, and administrative access is the proposed implementation of that requirement. Providers, plan costs, account assignments, source ownership/licensing, and warranty terms remain subject to D09 and the sale agreement. See the [deployment and handover plan](DEPLOYMENT.md).
+
 ## Functional catalogue
 | US / FR / AC | User need / required behavior | Acceptance criteria (summary) | Agile priority | Sprint |
 |---|---|---|---|---|
@@ -70,13 +72,13 @@ All entries are open. Owners below are proposed accountable roles pending team c
 | D06 | Confirm client revision and later approval rules. BPMD and activity/sequence mappings keep work on hold and block Build. Determine whether approval of the same design may clear a revision request, or whether internal rework and fresh approvals are required. | C / workflow owner | T06 post-revision approval and rework |
 | D07 | Confirm required brief and evidence fields, due-date rules, assignment timing, compatible duties, and whether a Strategist who wrote copy can review it. Propose title and brief, optional deadline, evidence appropriate to each action, next active assignee on forward steps, and deny copy self-review pending confirmation. | C / workflow owner | T04–T07 validation, assignment and review rules |
 | D08 | Confirm reassignment eligibility (including inactive assignees), access to prior work, and post-approval changes. Propose audited reassignment and restrict material changes until authority and invalidation rules are agreed. | A / workflow owner | T04–T07 reassignment and approval validity |
-| D09 | Confirm foundation placement alongside the existing app, staff/data cutover if needed, and seven-day release scope. Confirm ownership, invite/recovery SMTP, asset handling/retention, RPO/RTO and operations. | C / product and operational owners | T01–T02 foundation placement and identity transition, T08 attachment policies, T12 release and recovery |
+| D09 | **Open.** Confirm local Docker development and separate hosted synthetic staging, company-owned managed production, and legacy Express coexistence, staff/data cutover, and release scope. Approve hosting ownership, provider plans and billing, production Admin provisioning and SMTP, deployment and handover, asset retention, backup, recovery targets and rollback authority. The one-time sale and operational independence are confirmed requirements. Specific ownership and commercial arrangements await approval. | C / product and operational owners | T01–T02 foundation placement and identity transition, T08 attachment policies, T12 release and recovery |
 
 ### Approval checklist
 - Review the source reconciliation and agree whether to retain the Agile scope or approve the BPMD access and brand-team additions.
 - Confirm the foundation layout for the requested stack, the approach to the existing app and data, the schedule, workstream owners and the single migration owner. Resolve the relevant foundation decisions before dependent Sprint 1 work.
 - Review the proposed [schema](DATABASE.md), [workflow](WORKFLOW.md), [permission matrix](PERMISSIONS.md) and [acceptance tests](TESTING.md). Resolve or explicitly exclude any blocked scope with the product owner.
-- Record each decision ID, approved choice, named approver, date, affected work and verification. Current recorded approvals: none.
+- Record each decision ID, approved choice, named approver, date, affected work and verification. No decision-register approvals are recorded. The confirmed sale model does not close D09.
 
 
 ## Outside documented application boundary
