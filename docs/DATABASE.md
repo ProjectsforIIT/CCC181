@@ -45,9 +45,13 @@ A single migration owner integrates schema changes and coordinates generated Typ
 2. Brands, flows, emails, assignments, indexes and constraints.
 3. Submissions, reviews, client decisions, workflow events, transition/assignment RPCs and grants.
 4. Attachment metadata, private bucket and storage policies; scoped reads/search and archive contract after decisions.
-5. Seed synthetic fixtures separately; SQL tests for constraints, policies and transitions. Generate TypeScript DB types after schema changes.
+5. Seed synthetic fixtures separately. Run SQL tests for constraints, policies and transitions.
 
 Enable RLS at table creation, revoke unnecessary `anon`/`authenticated` grants including direct protected writes, grant explicit function execution only to intended role, and review all default grants. Use security-invoker functions where possible; privileged SECURITY DEFINER functions require pinned empty/safe search_path, schema-qualified objects, explicit live actor authorization, restricted EXECUTE and no unsafe dynamic SQL. Never use service role for ordinary reads/writes. RLS checks must also cover storage objects and views. See PERMISSIONS for policy semantics.
+
+### Generated TypeScript types
+
+After applying migrations to the isolated local Supabase database, generate the exposed schema types with `supabase gen types typescript --local --schema public`. Save the successful output to the app's `src/types/database.ts` and include it with the migration. Use the generated `Database` type for the Supabase client and typecheck frontend consumers. CI should compare regenerated output against the checked-in file using the same pinned CLI version.
 
 ## Indexes / recovery
 Index flows.brand_id, emails.flow_id/stage/deadline_at, assignments.user_id, submissions(email_id,kind,revision), events(email_id,occurred_at,id), attachments.email_id and role lookup. Search scoped rows by flow/email names (D02); start with simple escaped case-insensitive query, paginate, measure before adding trigram indexes. Back up both data and file bytes, including relevant auth/config recovery procedures; restore to isolated environment before release. See DEPLOYMENT.

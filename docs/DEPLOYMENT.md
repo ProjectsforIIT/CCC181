@@ -11,7 +11,7 @@
 Do not connect untrusted PR previews to production. Use separate project references, keys, auth redirects and configuration. If free quotas cannot support separation, use local plus hosted staging; do not share production secrets or live data with development. Agency owns accounts, MFA and recovery access; minimum necessary collaborator privileges.
 
 ## 2. Local setup (Sprint 1)
-These instructions apply to the proposed Supabase target after D09 approval. Use isolated synthetic fixtures and review any account/data mapping and recovery with the repository and operations owners before a cutover. The current Express app setup is in the [repository README](../README.md).
+These instructions apply to the Supabase target after the relevant D09 foundation decisions. Use isolated synthetic fixtures and review any account/data mapping and recovery with the repository and operations owners before a cutover. The current Express app setup is in the [repository README](../README.md).
 Install supported Node.js LTS, Git, npm and Supabase CLI via supported installation method. Start local Supabase with Docker-compatible runtime. Scaffold Vite React/TS and install required packages; commit lockfile. Create `.env.example` without real secrets:
 
 ```dotenv

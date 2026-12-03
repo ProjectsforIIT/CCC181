@@ -10,7 +10,7 @@
 | Check and client feedback | Agile pp. 2–3, 12–13 require client approval before Build and completion before Check. Collaboration, Use Case, BPMD, Activity and Sequence diagrams depict Builder performing Check. BPMD, Activity and Sequence show the failure/correction loop and a client hold until approval. ERD (p. 5) and Class Diagram (p. 5) flag Check ownership for confirmation. | D04 confirms Builder or independent review and Check evidence. D06 confirms what clears a client revision and whether changed work needs fresh internal approvals. |
 | Handoff and notification | Agile p. 13 allows notifying the next assignee **or** making the task available and requires a history entry. Collaboration depicts dashboard alerts; ERD p. 5 models notification records. | The draft uses the next assignee's actionable dashboard queue and protected history for US-14. |
 | Campaign, Manager and archive | Agile pp. 9, 14 use Campaign and Manager. The System Architecture mapping (p. 3) flags both terms. The Use Case Diagram and screen flow SCR-12 show a Strategist reference view. | Keep the brand → flow → email hierarchy. D01–D03 confirm search vocabulary, managerial scope and how records become archived or restored. |
-| UI and hosting | Agile pp. 3, 23–24 propose Vercel and a three-week first sprint. Collaboration depicts Vercel with Next.js/Node. Screen flow SCR-04 sketches an initial password. The sprint kit proposes React/Vite, Supabase, Cloudflare Pages and invite-only onboarding. | Treat the screen flow as a UI reference. D09 governs stack, account provisioning, delivery scope and the approach to the existing Express checkout. |
+| UI and hosting | Agile pp. 3, 23–24 propose Vercel and a three-week first sprint. Collaboration depicts Vercel with Next.js/Node. Screen flow SCR-04 sketches an initial password. | The Sprint 0 brief specifies React/Vite, Supabase, Cloudflare Pages and invite-only onboarding as the target. Use the screen flow as a UI reference. D09 governs the repository layout, cutover, release scope and account recovery. |
 
 ## Problem and scope
 Manual handoffs across brands and emails cause delays, unclear responsibility and risk of work advancing without approval. The app centralizes work, approvals, revisions, deadlines, attachments and chronological history. Staff are Admin, Strategist and users assigned as Copywriter, Designer, Design Approver or Builder **per email**. One person may have different duties on different emails. Admin grants/removes strategist access, not global production roles.
@@ -39,6 +39,10 @@ Manual handoffs across brands and emails cause delays, unclear responsibility an
 | 19 | Assigned user views history | Previous changes and activities displayed chronologically | Low | 4 |
 | 20 | Manager views completed/archived work | Authorized managerial user sees records and opens details/history | Low | 4 (D01/D03) |
 
+## MVP and deferred scope
+
+US-01–US-20 are the planned MVP. The Low ratings for US-17–US-20 are the original Agile priorities. Any delivery deferral needs a recorded scope decision. The draft defers expanded BPMD role grants and brand-level teams (FR-21/AC-21) pending D05. US-20 covers viewing and opening completed or archived work. Archive and restore mutations are proposed under D03.
+
 ## Workflow baseline
 Brief → Copywriting → Copy Approval → Design → Design Approval → Client Approval → Build → Check → Deployment. Copy and design rejection return to corresponding author for revision and fresh review. Client approval is recorded by strategist; external communication is not integrated. Builder performs Klaviyo work externally and records outcomes. See WORKFLOW for proposed detailed state contract.
 
@@ -66,11 +70,11 @@ All entries are open. Owners below are proposed accountable roles pending team c
 | D06 | Confirm client revision and later approval rules. BPMD and activity/sequence mappings keep work on hold and block Build. Determine whether approval of the same design may clear a revision request, or whether internal rework and fresh approvals are required. | C / workflow owner | T06 post-revision approval and rework |
 | D07 | Confirm required brief and evidence fields, due-date rules, assignment timing, compatible duties, and whether a Strategist who wrote copy can review it. Propose title and brief, optional deadline, evidence appropriate to each action, next active assignee on forward steps, and deny copy self-review pending confirmation. | C / workflow owner | T04–T07 validation, assignment and review rules |
 | D08 | Confirm reassignment eligibility (including inactive assignees), access to prior work, and post-approval changes. Propose audited reassignment and restrict material changes until authority and invalidation rules are agreed. | A / workflow owner | T04–T07 reassignment and approval validity |
-| D09 | Approve target stack, checkout/cutover plan and seven-day scope. Confirm ownership, invite/recovery SMTP, asset handling/retention, RPO/RTO and operations. | C / product and operational owners | T01–T02 stack selection and transition, T08 attachment policies, T12 release and recovery |
+| D09 | Confirm foundation placement alongside the existing app, staff/data cutover if needed, and seven-day release scope. Confirm ownership, invite/recovery SMTP, asset handling/retention, RPO/RTO and operations. | C / product and operational owners | T01–T02 foundation placement and identity transition, T08 attachment policies, T12 release and recovery |
 
 ### Approval checklist
 - Review the source reconciliation and agree whether to retain the Agile scope or approve the BPMD access and brand-team additions.
-- Approve the target stack and approach to the existing app and data, schedule, workstream owners and single migration owner. Settle foundation decisions before Sprint 1.
+- Confirm the foundation layout for the requested stack, the approach to the existing app and data, the schedule, workstream owners and the single migration owner. Resolve the relevant foundation decisions before dependent Sprint 1 work.
 - Review the proposed [schema](DATABASE.md), [workflow](WORKFLOW.md), [permission matrix](PERMISSIONS.md) and [acceptance tests](TESTING.md). Resolve or explicitly exclude any blocked scope with the product owner.
 - Record each decision ID, approved choice, named approver, date, affected work and verification. Current recorded approvals: none.
 

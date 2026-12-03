@@ -1,13 +1,13 @@
 # Architecture — Proposed implementation
 
-**Status:** Proposed replacement for Vercel-based web/API design in the Agile plan; validate in Sprint 0 (D09). Preserve functional boundaries and four responsibility modules from the requirements mapping.
+**Status:** The Sprint 0 brief specifies the React/Vite and Supabase target with Cloudflare Pages. The draft contracts preserve the four responsibility modules in the requirements mapping. Repository placement and cutover remain open under D09.
 
 ## Current checkout and target
 The existing checkout at baseline `d87aec1` has Express routes for login, logout, current-user lookup and Admin staff creation, a static login/dashboard frontend, and a PostgreSQL users table with `admin` and `employee` roles. This is a source-code inventory. Runtime, live data, and compatibility with the proposed access model are unverified.
 
-D09 owns the foundation decision. If the team chooses Supabase, agree where the scaffold goes in this repository and how staff accounts are provisioned and existing data is handled. Preserve the current app during evaluation. Decide identity mapping and invite/password recovery before any cutover. If the team chooses to extend the existing foundation, revise this target architecture, permission enforcement, and test/deployment contracts before implementation.
+D09 covers how the Supabase scaffold coexists with the current app and how staff accounts and existing data are handled. Preserve the current app during evaluation. Agree on repository placement before scaffolding, and decide identity mapping and invite/password recovery before any cutover.
 
-## Proposed stack
+## Target stack
 | Area | Choice |
 |---|---|
 | Web | React, Vite, TypeScript, Tailwind CSS, shadcn/ui |
