@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --color-page: #f4f6f5;
+  --color-ink: #172720;
+  --color-muted: #466055;
+  --color-line: #c9d6cf;
+  --color-accent: #17613f;
+  --color-accent-hover: #114d32;
+}
+
+@layer base {
+  body {
+    @apply min-w-0 bg-page font-sans text-ink antialiased;
+  }
+}

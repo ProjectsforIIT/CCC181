@@ -1,6 +1,6 @@
 # Seven-day backlog and sprint prompts
 
-**Status:** Sprint 0 documentation review is complete. Its approval gate remains open. Sprint 1–6 work is planned. Original Agile plan uses Scrum and a three-week first sprint; this compressed plan is proposed in response to the new seven-day target. The source lists three team members (Agile pp. 24–25); confirm actual availability in Sprint 0. Use parallel workstreams only after shared contracts are stable.
+**Status:** Sprint 0 documentation review is complete. The Sprint 1 local shell builds. Identity, private repository, and hosted staging gates remain open. Sprint 2–6 work is planned. The original Agile plan uses Scrum and a three-week first sprint. This compressed plan is proposed in response to the new seven-day target. Confirm team availability and use parallel workstreams after shared contracts are stable.
 
 ## Team ownership
 
@@ -16,8 +16,8 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | ID | Sprint | Task / story IDs | Owner | Status | Exit evidence |
 |---|---|---|---|---|---|
 | T00 | 0 | Validate baseline, decisions D01–D09, target stack, contracts | All | Source and contract review complete; approval pending | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
-| T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Backlog | Build and staging smoke |
-| T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Backlog | Login, denial, revocation tests |
+| T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Local shell built; hosted staging blocked | Local CI commands and Pages artifact verified. D09 placement, approved private destination and verified staging access remain open. See [handoff](HANDOFF.md). |
+| T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Browser auth wired; database and privileged operations blocked | Mocked browser auth tests pass. Confirm the Sprint 1 identity contract and migration owner. Real login, privileged-operation denials and existing-token revocation tests remain pending. See [handoff](HANDOFF.md). |
 | T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Backlog | Scoped CRUD + FK tests |
 | T04 | 2 | Brief/deadline/assignments US06–07 | A/C | Backlog | Conflict and scoped assignment tests |
 | T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Backlog | Transition and race tests |
