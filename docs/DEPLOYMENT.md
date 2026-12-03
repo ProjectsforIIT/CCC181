@@ -6,7 +6,7 @@
 
 The delivery model is a **one-time software sale**. The development team develops, tests, deploys, and hands over the completed system. JH Studios must be able to operate it after handover without relying on developer devices, personal accounts, credentials, or availability. The sale agreement governs source ownership and licensing, expense allocation, warranty, and any post-sale services.
 
-The proposed production architecture is React on Cloudflare Pages, managed Supabase PostgreSQL and Auth, private Supabase Storage, and approved server-side operations or Supabase Edge Functions. GitHub holds the reviewed source and canonical migrations. A company-owned Supabase Pro project is a preference for review. Provider selection, plans, costs, and account arrangements require company approval under D09. The managed target requires no developer-owned server.
+The proposed production architecture is React on Cloudflare Pages, managed Supabase PostgreSQL and Auth, private Supabase Storage, and approved server-side operations or Supabase Edge Functions. GitHub holds the reviewed source and canonical migrations. Supabase will stay on Free for hosted development, staging, and production. Confirm Free quotas and fit before provisioning. Account arrangements and any separate service costs require company approval under D09. The managed target requires no developer-owned server.
 
 | Environment | Resources | Data |
 |---|---|---|

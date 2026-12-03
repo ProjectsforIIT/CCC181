@@ -17,6 +17,10 @@
 - The delivery model is a one-time software sale. The proposed company-controlled production stack is Cloudflare Pages with managed Supabase PostgreSQL, Auth, private Storage, and approved server-side functions. D09 remains open for provider and plan approval, billing, designated operators, staging, cutover, recovery, and sale agreement terms. See the [deployment plan](DEPLOYMENT.md).
 - Preserve local CLI 3.5.0 and the unlinked configuration for reproducible development. Docker storage exhaustion is a local verification blocker. Production uses managed services and does not depend on this Cloud Docker daemon. Real identity and RLS tests remain a Sprint 2 gate. D05, D07, and D08 remain open.
 
+## Migration 1 readiness
+
+- I1–I3 and interim D09 coexistence are approved. Hosted synthetic testing is authorized on disposable Free projects. CLI management authentication is unavailable, so Free slots and target isolation have not been verified. Author Migration 1 only after checking the disposable runtime. See [Migration 1](IDENTITY_MIGRATION_1.md#phase-1-execution-status).
+
 ## Sprint 1 recovery audit
 
 - [Disposable Supabase setup](SUPABASE_LOCAL.md) pins CLI 3.5.0 and checks in an unlinked local configuration. Cloud startup reached the Docker image pulls. The daemon ran out of space registering the PostgreSQL layer, so database, Auth, and REST smoke tests remain pending.
