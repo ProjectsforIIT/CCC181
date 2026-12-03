@@ -1,6 +1,6 @@
 # Deployment — Cloudflare Pages + Supabase
 
-**Status:** Instructions for future implementation; no account/project/URL has been provisioned. Free-tier staging is the initial target, not a production SLA. Verify current provider quotas, terms, backup/SMTP restrictions and project pausing at setup using official links below. Production may require paid resources and approved data handling.
+**Status:** The Sprint 1 shell builds a Pages artifact locally. Hosted staging resources and access are unverified. Free-tier staging is the initial target. Verify provider quotas, terms, backup/SMTP restrictions and project pausing at setup using the official links below.
 
 ## 1. Environments and ownership
 | Environment | Resources | Data |
@@ -12,14 +12,14 @@ Do not connect untrusted PR previews to production. Use separate project referen
 
 ## 2. Local setup (Sprint 1)
 These instructions apply to the Supabase target after the relevant D09 foundation decisions. Use isolated synthetic fixtures and review any account/data mapping and recovery with the repository and operations owners before a cutover. The current Express app setup is in the [repository README](../README.md).
-Install supported Node.js LTS, Git, npm and Supabase CLI via supported installation method. Start local Supabase with Docker-compatible runtime. Scaffold Vite React/TS and install required packages; commit lockfile. Create `.env.example` without real secrets:
+Run `npm ci` and `npm run dev` from the repository root with Node 24. The shell runs with sign-in disabled until `.env.local` contains both browser settings from `.env.example`:
 
 ```dotenv
 VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-Use the project's browser-safe publishable key (or documented legacy anon key consistently). All `VITE_` values are public; never put secret/service role keys, DB password, SMTP credentials or access tokens there. Ignore `.env.local` and secret files in Git. Define the npm scripts listed in AGENTS. Run `supabase start`, `supabase db reset` **local only**, generate DB types using CLI, then `npm run dev`. Seed controlled synthetic users through approved local fixture mechanism; no hardcoded production admin credentials.
+Use the project's browser-safe `sb_publishable_` key. The dev server supports a standard hosted Supabase origin or `http://127.0.0.1` with a local Supabase port. Production builds accept a standard hosted Supabase HTTPS origin. All `VITE_` settings are public. Store service-role and SMTP credentials in server-side secret settings. Once approved identity migrations exist, use the Supabase CLI and Docker for local resets, type generation and synthetic fixtures. See [handoff](HANDOFF.md) for current verification.
 
 ## 3. Staging backend
 1. Create agency/team-approved staging project. Enable TLS, configure Auth site URL/allowed exact redirect URLs, disable public signup, invite-only accounts and admin MFA. Set up custom SMTP when needed for real invitations/recovery; verify flows. Do not use default restricted mail service as production delivery.
@@ -28,13 +28,13 @@ Use the project's browser-safe publishable key (or documented legacy anon key co
 4. Verify RLS/grants on every exposed table/view/RPC, private storage bucket/policies, scoped file paths and protected audit records. Bootstrap initial admin with controlled out-of-band process, enforce MFA and verify no default password. Seed only synthetic data in staging.
 
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
-1. Connect private GitHub repo in Cloudflare Pages; choose staging project and reviewed staging branch. Set build command `npm run build`, output directory `dist`, project root as appropriate, supported Node version matching repo.
+1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
 2. Configure staging `VITE_SUPABASE_URL` and browser-safe publishable key in build environment. Separate preview and production project variables. Do not put backend secrets in static frontend builds.
-3. Configure SPA routing/fallback so direct navigation to `/emails/:id` loads SPA (verify Pages default SPA handling or explicit supported redirect rule). Add `_headers` for tested CSP, frame-ancestors, nosniff and referrer policy; restrict connect-src to necessary Supabase/auth endpoints and other approved origins. Confirm HTTPS and login redirects.
+3. Keep the Pages default SPA fallback by publishing `index.html` without a top-level `404.html`. Check that a direct `/emails/:id` request loads the shell and that static assets retain their content types. The build writes `dist/_headers` with CSP, `frame-ancestors`, `nosniff`, and referrer policy. CSP limits outbound requests to the configured Supabase origin. Verify these headers over HTTPS after deployment.
 4. Deploy and record actual URL/commit in HANDOFF. Smoke test login, refresh/deep link, scoped dashboard and unauthorized access. A publicly reachable URL must still require login for all work data. For staging consider additional approved access protection; never treat obscurity as authentication.
 
 ## 5. CI and release
-Use reviewed branches and CI checks: install locked deps, lint, typecheck, unit/build, DB/authorization and E2E. Never run production migrations automatically from untrusted PRs. Use manual protected production release from reviewed commit and explicit authorization. Production setup repeats steps above with separate project, correct auth redirects/SMTP, approved storage/retention and backups. Apply backward-compatible migrations before matching frontend release; record migration IDs, commit, URLs, release approver and test evidence. Test login/invite/recovery, Admin permissions, scoped task, workflow and private file handling after deploy.
+Use short-lived feature branches in the approved private repository. Require peer review and the `Sprint 1 checks / checks` status on the default branch. The workflow installs locked dependencies, lints, typechecks, runs unit tests, builds, and runs Playwright against a mocked Auth API. Add the blocked database authorization checks once the identity migrations exist. Keep production releases manual, protected, and explicitly authorized. Record migration IDs, commit, URLs, release approver and test evidence. Test login, invite, recovery, and Admin permissions in staging before release.
 
 ## 6. Backup and recovery
 - Agree RPO, RTO, frequency, retention, encryption and owner before operational release (D09). Proposed starting point for review: daily encrypted off-site DB and file backups, pre-migration snapshot/export, 7-day retention; not sufficient if agreed loss window is shorter. Free managed backup/restore options may be limited.

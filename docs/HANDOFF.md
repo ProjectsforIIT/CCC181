@@ -1,11 +1,22 @@
 # JH Studios — Current Handoff
 
-- Sprint 0, requirements and design contracts, reviewed 3 Dec 2026.
-- Status — Sprint 0 documentation complete. Stakeholder contract approvals pending.
-- Branch and commit — `work`, prior Sprint 0 baseline `df9feef` pushed to `origin/work`. The latest documentation review is uncommitted.
+- Sprint 1 local foundation, 3 Dec 2026.
+- Status — The local shell, browser auth wiring, and CI configuration are implemented. The identity, authorization, and hosted staging gates remain open.
+- Branch and commit — `work`, fast-forwarded to `7771f55` from `origin/work` to obtain the Sprint 0 contracts.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
-## Completed
+## Sprint 1 implementation and verification
+
+- Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. The decision register records no approvals. D09 still needs a repository placement/coexistence decision and the proposed migration owner needs confirmation. Confirm the invite-only identity and permissions contract before implementing sensitive operations. Hold Sprint 2 schema work until its contracts and Sprint 1 gate are cleared.
+- Rechecked the supplied `Agile.docx (1).pdf`. Pages 1–3 and 7–11 support Admin account provisioning, Admin grant/revoke of Strategist access, and valid/invalid login with a scoped dashboard. Pages 23–25 describe the original US-01/US-03 sprint and list Jude Laisac and Duke Paquit under database work. The current Sprint 1 scope includes US-02 under T02 and uses Supabase Auth and Cloudflare Pages. The source gives no decision on the new app's repository placement, Supabase migration ownership, or hosted invite/recovery setup.
+- Used the repository root for reversible local evaluation, with the documented React/Vite/TypeScript layout and no legacy app or data cutover. The shell labels all module placeholders. Its Supabase client handles password sign-in, sign-out, and session changes. Anonymous visitors are sent to sign-in and the account administration route has no controls or data. Work and staff data are unavailable until the backend authorization contract is implemented.
+- `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (8 cases), and `npm run build` passed. All 3 cases in `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e` passed against mocked Auth. They cover anonymous navigation, invalid and valid login, refresh, account-management unavailability, and logout. A synthetic Pages build scoped CSP to the expected origin, contained `index.html` without `404.html`, and omitted an unused environment marker from the bundle.
+- Pending backend evidence includes real account provisioning and sign-in, anonymous and non-admin direct API denials, live role changes and existing-token deactivation, server-side MFA, and protected operations. Shared migrations, RLS/grants, generated types, and synthetic database fixtures await approval of the identity contract and confirmation of the migration owner. The frontend tests do not satisfy those backend acceptance criteria.
+- GitHub reports `ProjectsforIIT/CCC181` as public. Confirm the private repository destination or authorize a visibility change. Require reviewed PRs and CI for the approved private repository.
+- No dedicated synthetic Supabase staging project, Cloudflare Pages project and access policy, or hosted SMTP configuration could be verified. The Cloud environment exposes no deployment secret bindings, and its connected tool catalog has no Supabase tools to verify project identity. The CLI OAuth login alone does not identify an approved staging target. Hosted invite and recovery delivery and staging smoke testing remain pending.
+- Local verification used Node 24.22.3 and Chromium 156. The Supabase CLI 3.5.0 probe exited before startup because the sandbox mounts its user configuration directory read-only. The CLI 2.76.15 bootstrap also exited unsuccessfully. `npm test` in the legacy `backend/` exits 1 because its test script is a placeholder. The Sprint 1 checks run from the repository root.
+
+## Sprint 0 record
 
 - Reconciled the Sprint 0 drafts with the supplied Agile plan, BPMD, collaboration and use-case images, Activity, Sequence, System Architecture, Class Diagram and ERD mappings, and screen-flow SVG. [Source reconciliation](REQUIREMENTS.md#source-reconciliation)
 - Verified all 20 story IDs and original Agile priorities, identified the BPMD's broader grants and brand assignments, and recorded draft scope and decision owners. [Requirements and approval checklist](REQUIREMENTS.md#decision-register)
@@ -27,14 +38,15 @@
 
 - D01–D09 remain open. Confirm workstream and migration owners, repository placement and cutover, and core schema, access and workflow contracts. The decision register lists owners and affected work.
 
-## Next sprint
+## Next steps and sprint
 
-- Record stakeholder decisions against the [approval checklist](REQUIREMENTS.md#approval-checklist). Start each Sprint 1 task after its documented prerequisites are cleared.
-- Sprint 1 reads [AGENTS](../AGENTS.md), this handoff, [TASKS](TASKS.md), [ARCHITECTURE](ARCHITECTURE.md), [DATABASE](DATABASE.md), [PERMISSIONS](PERMISSIONS.md), [DEPLOYMENT](DEPLOYMENT.md) and the relevant [TESTING](TESTING.md) cases.
+- Record the Sprint 1 identity decisions and migration ownership against the [approval checklist](REQUIREMENTS.md#approval-checklist). Implement and test database authorization on isolated synthetic data. Verify the private repository destination, dedicated staging access and SMTP before a hosted smoke test.
+- Begin Sprint 2 core records after the Sprint 1 gate and applicable D05/D07/D08 approvals.
 
 ## Sprint history
 
 | Sprint | Gate result | Commit/PR | Remaining blocker |
 |---|---|---|---|
 | 0 | Documentation complete; approvals pending | `df9feef` on `origin/work`; latest review uncommitted | Team confirmation and D01–D09 sign-off |
-| 1–6 | Pending | — | See backlog dependencies |
+| 1 | Local shell builds; identity and staging gates open | `7771f55` baseline; local changes | D09 placement, identity contract, migration owner, private repository and staging access |
+| 2–6 | Pending | — | See backlog dependencies |
