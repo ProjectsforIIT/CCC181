@@ -1,6 +1,6 @@
 # Migration 1 review packet
 
-Base commit: `4e2beec`. Status: **I1–I3 approved, awaiting disposable runtime verification**.
+Base commit: `4e2beec`. Status: **Migration 1 authored, awaiting review and separate approval to apply**.
 
 ## Decision record
 
@@ -21,7 +21,7 @@ I4 and I5 remain due before Migration 2: exact invite acceptance proof and recov
 
 ## Proposed canonical change
 
-File: `supabase/migrations/<UTC_TIMESTAMP>_identity_profiles_and_system_roles.sql`. Assign the timestamp after the disposable runtime is verified. Apply the schema, privilege changes and RLS in a single transaction.
+File: [20261203150712_identity_profiles_and_system_roles.sql](../supabase/migrations/20261203150712_identity_profiles_and_system_roles.sql). The pinned CLI applies the migration as a unit and records its filename version.
 
 | Object | Proposed contract |
 |---|---|
@@ -77,10 +77,10 @@ Supabase advertises two active Free projects, 500 MB database storage per projec
 7. Retain sanitized test results and revoke test credentials at expiry. The authorized owner decides when to dispose of the dedicated projects. Never reset an existing shared or hosted project to obtain a clean replay.
 
 
-## Phase 1 execution status
+## Implementation and execution gates
 
-The checkout is unlinked. CLI 3.5.0 runs, but its management project inventory request reported that authentication is required. No management token or disposable project ref is configured in this session. Free capacity, separate project identity and isolation, and HTTPS, PostgreSQL, Auth, and PostgREST access for either candidate remain unverified. The existing hosted connection cannot serve as a disposable target.
-
-Use `ccc181-dev-replay-01` and `ccc181-dev-replay-02` for the proposed projects. With two available Free slots, create both in the approved development organization. With one slot, run the first replay and retain its evidence. Leave the second pending until another slot is available or the user separately authorizes a lifecycle action on the first disposable project and the dashboard confirms that it frees capacity. With zero slots, leave provisioning pending. Never pause, reset, delete, or repurpose the existing project.
-
-Migration authoring, real authorization tests, the two independent replays, and generated database types are pending Phase 1 verification. Migration 2 remains out of scope.
+1. The [live preflight](https://github.com/ProjectsforIIT/CCC181/actions/runs/47133914849) passed both jobs and received independent approval. It checked the unlinked disposable target `lrqqronkzseghtidunhc` using verified TLS and reported a fresh baseline.
+2. Review the complete canonical migration, target guard, and [manual execution workflow](../.github/workflows/supabase-migration-1.yml). After separate approval to apply and a reviewed merge to `main`, an authorized collaborator dispatches the workflow from `main`. The designated reviewer independently approves the `supabase-disposable` deployment. It requires only the already configured disposable database URI and CA secrets, rechecks baseline before and after a dry run, and verifies the canonical version after application. If the apply step errors, inspect read-only history before any retry.
+3. After a successful authorized apply, run `python3 -B supabase/tests/identity_migration_1.py` on a trusted operator runner with PostgreSQL TCP, the two disposable database bindings, and the disposable publishable and Auth Admin API keys. The harness provisions synthetic users, uses real user tokens for authorization checks, and cleans up its fixtures. This harness is separate from migrations and is never executed by the apply workflow.
+4. Generate exposed TypeScript types only after verifying the applied schema. With the disposable-only read token, use CLI 3.5.0 with `gen types --lang typescript --schema public --remote=lrqqronkzseghtidunhc` and review the generated output before adding it to `src/types/database.ts`. Keep independent second-project replay pending until a separate fresh Free target is available and verified.
+5. Migration 2, I4/I5, D05/D07/D08, broader D09, and Sprint 2 remain outside this change.
