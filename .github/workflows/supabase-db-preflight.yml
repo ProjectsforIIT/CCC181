@@ -35,13 +35,16 @@ jobs:
       - name: Check disposable PostgreSQL in a read-only transaction
         env:
           DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+          DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
         run: |
           python3 - <<'PY'
           import json
           import os
           import re
           import shutil
+          import ssl
           import subprocess
+          import tempfile
           from urllib.parse import parse_qsl, unquote, urlsplit
 
           def fail(message):
@@ -49,8 +52,16 @@ jobs:
 
           ref = "lrqqronkzseghtidunhc"
           uri = os.environ.pop("DISPOSABLE_SUPABASE_DB_URL", "")
+          ca_pem = os.environ.pop("DISPOSABLE_SUPABASE_CA_CERT", "").strip()
           if not uri:
               fail("DISPOSABLE_SUPABASE_DB_URL is missing.")
+          if not ca_pem:
+              fail("DISPOSABLE_SUPABASE_CA_CERT is missing.")
+          if not re.fullmatch(
+              r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----",
+              ca_pem,
+          ):
+              fail("DISPOSABLE_SUPABASE_CA_CERT must contain one PEM certificate.")
           try:
               target = urlsplit(uri)
               host = target.hostname or ""
@@ -75,9 +86,8 @@ jobs:
               fail("Refusing a URI outside the approved disposable Singapore session pooler target.")
 
           psql = shutil.which("psql")
-          ca = "/etc/ssl/certs/ca-certificates.crt"
-          if not psql or not os.path.isfile(ca):
-              fail("The hosted runner is missing psql or its system CA bundle.")
+          if not psql:
+              fail("The hosted runner is missing psql.")
 
           # Pass validated fields to libpq without printing the URI or using it in argv.
           conn = {
@@ -89,7 +99,7 @@ jobs:
               "PGDATABASE": "postgres",
               "PGPASSWORD": password,
               "PGSSLMODE": "verify-full",
-              "PGSSLROOTCERT": ca,
+              "PGGSSENCMODE": "disable",
               "PGCONNECT_TIMEOUT": "10",
           }
           sql = r"""
@@ -120,12 +130,28 @@ jobs:
           """
 
           try:
-              result = subprocess.run(
-                  [psql, "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1"],
-                  input=sql, env=conn, capture_output=True, text=True, timeout=35,
-              )
+              # NamedTemporaryFile creates the CA file with owner-only access.
+              with tempfile.NamedTemporaryFile(
+                  mode="w", encoding="ascii", prefix="disposable-supabase-ca-", suffix=".pem",
+              ) as ca_file:
+                  ca_file.write(ca_pem + "\n")
+                  ca_file.flush()
+                  trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                  try:
+                      trust.load_verify_locations(cafile=ca_file.name)
+                  except ssl.SSLError:
+                      fail("DISPOSABLE_SUPABASE_CA_CERT is not a valid certificate.")
+                  if ssl.PEM_cert_to_DER_cert(ca_pem) not in trust.get_ca_certs(binary_form=True):
+                      fail("DISPOSABLE_SUPABASE_CA_CERT is not a CA certificate.")
+                  conn["PGSSLROOTCERT"] = ca_file.name
+                  result = subprocess.run(
+                      [psql, "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1"],
+                      input=sql, env=conn, capture_output=True, text=True, timeout=35,
+                  )
           except subprocess.TimeoutExpired:
               fail("PostgreSQL preflight timed out.")
+          except OSError:
+              fail("The runner could not prepare the CA file or start psql.")
           if result.returncode:
               diagnostic = result.stderr.lower()
               for needle, message in (
