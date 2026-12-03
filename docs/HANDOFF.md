@@ -7,6 +7,8 @@
 
 ## Sprint 1 recovery audit
 
+- [Disposable Supabase setup](SUPABASE_LOCAL.md) pins CLI 3.5.0 and checks in an unlinked local configuration. Cloud startup reached the Docker image pulls. The daemon ran out of space registering the PostgreSQL layer, so database, Auth, and REST smoke tests remain pending.
+
 - Agent 1 Data API connectivity **PASSED** with HTTP 200 and `[]` for the anonymous `limit=0` query. `public.test_table` has zero rows and RLS is enabled without `FORCE ROW LEVEL SECURITY`. Anonymous row visibility is **NOT EMPIRICALLY VERIFIED**. The `USING (true)` SELECT policy and the extra `REFERENCES`, `TRIGGER`, and `TRUNCATE` privileges for `anon` and `authenticated` require security review. Application-table RLS, authentication enforcement, and cross-user isolation remain **PENDING**. See the [verification evidence](SPRINT_1_RECOVERY.md#agent-1-data-api-verification).
 
 - The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the team-confirmed sole canonical Supabase migration owner. Agent 3 retains integration and deployment coordination. Sprint 2 backend work awaits the reviewed recovery gate and D05/D07/D08.
