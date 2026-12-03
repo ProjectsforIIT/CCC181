@@ -1,0 +1,64 @@
+# Seven-day backlog and sprint prompts
+
+**Status:** Sprint 0 documentation review is complete. Its approval gate remains open. Sprint 1–6 work is planned. Original Agile plan uses Scrum and a three-week first sprint; this compressed plan is proposed in response to the new seven-day target. The source lists three team members (Agile pp. 24–25); confirm actual availability in Sprint 0. Use parallel workstreams only after shared contracts are stable.
+
+## Team ownership
+
+Assignments and availability remain proposed. The guide sketches four workstreams; this plan groups them into three pending confirmation.
+| Workstream | Suggested owner |
+|---|---|
+| A — Database, backend, security | Jude Laisac (coordinate with Duke on migrations) |
+| B — UI, core frontend, stakeholder feedback | Fahmi Petillan |
+| C — Workflow integration, QA, repository/deployment | Duke Paquit |
+All contribute to tests/documentation; redistribute according to actual availability. Duke coordinates repository per original plan; A is the proposed migration integrator pending explicit acceptance. A owns SQL and RLS contracts, B consumes approved types and scoped reads, and C integrates workflow actions and tests against the shared email/version contract. Review each other's PRs. Daily short stand-up and demo; board: Backlog → To Do → In Progress → Review/Testing → Done. One main task in progress per person; no unreviewed merge.
+
+## Backlog
+| ID | Sprint | Task / story IDs | Owner | Status | Exit evidence |
+|---|---|---|---|---|---|
+| T00 | 0 | Validate baseline, decisions D01–D09, stack, contracts | All | Source review complete; gate blocked | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
+| T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Backlog | Build and staging smoke |
+| T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Backlog | Login, denial, revocation tests |
+| T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Backlog | Scoped CRUD + FK tests |
+| T04 | 2 | Brief/deadline/assignments US06–07 | A/C | Backlog | Conflict and scoped assignment tests |
+| T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Backlog | Transition and race tests |
+| T06 | 3 | Client approval, build/check/deployment US11–12/15 | A/C | Backlog | Approval gates and pending retry |
+| T07 | 3 | Handoff + status/next action/history recording US13–14/19 | B/C | Backlog | Next-user task and atomic event |
+| T08 | 4 | Private attachment handling US16 | A/C | Backlog | Scoped upload/download tests |
+| T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Backlog | Scoped UI and no-results tests |
+| T10 | 4 | Completed/archive view US20 | B/A | Backlog | D01/D03 agreed, archive tests |
+| T11 | 5 | Full functional/security/integration/UAT, fixes | All | Backlog | Actual report + decision |
+| T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
+
+## Dependencies
+- Foundation (T01–T02) follows the D09 stack/repository decision and approval of the identity/permission contract. Confirm the migration owner before shared SQL work.
+- Core records (T03–T04) follow the foundation gate and applicable D05/D07/D08 decisions.
+- Workflow (T05–T07) follows a stable email/duty contract and applicable D04/D06–D08 decisions.
+- Supporting features (T08–T10) depend on approved scope/security contracts, plus D09 for assets, D02 for search, and D01/D03 for completed/archive behavior.
+- T11 verifies the integrated release scope. T12 depends on T11, recorded UAT/sign-off, verified recovery and release authorization.
+
+## Copy-paste sprint instructions
+For every session start with `Read AGENTS.md and docs/HANDOFF.md. Execute Sprint N in docs/TASKS.md only.` The blocks below are the actual instructions for that agent. Always update task status and handoff, run tests, commit/submit PR where authorized, and stop at the exit gate. Avoid rereading original PDFs unless resolving discrepancies.
+
+### Sprint 0 — Day 1, first few hours: validation
+Read REQUIREMENTS, ARCHITECTURE, DATABASE, WORKFLOW, PERMISSIONS. Use the verified source references in REQUIREMENTS to review open decisions. Preserve US-01–20. Record actual approvals, team availability, critical blockers, shared interface contracts and accepted schedule. Do not regenerate prefilled docs without a reason. No application coding in this step. Exit: approved core schema and access/workflow contracts, unresolved decisions assigned owner; no dependent work on open security decisions.
+
+### Sprint 1 — Days 1–2: foundation
+Read ARCHITECTURE, DATABASE (auth), PERMISSIONS, DEPLOYMENT, TESTING (AC01–03/SEC). Initialize Vite/React/TypeScript, install minimal stack, lock dependencies, scaffold routes/shared components and low-fidelity views. Configure local Supabase migrations, seed controlled test admin, invite-only Auth, profile/role permissions, Admin user creation and strategist grant/revoke; MFA and account deactivation. Configure CI and staging with synthetic data. Test login, invalid login, unauthorized Admin actions, revocation and secrets exposure. Exit: secure foundation, staging URL or recorded hosting blocker, documented commands and stable role interface.
+
+### Sprint 2 — Days 2–3: core records
+Read REQUIREMENTS US04–07, DATABASE, PERMISSIONS, TESTING relevant cases. Implement relational schema/migrations, scoped brand/flow/email creation and management, brief, deadline, per-email assignments and conflict detection. Build forms and typed data interfaces. Test parent constraints, duplicate/conflicting assignment, different brand/email access and revoked access. Exit: core records work end-to-end; assignment and email version interfaces stable; no privilege leaks.
+
+### Sprint 3 — Days 3–4: workflow
+Read WORKFLOW, PERMISSIONS, DATABASE, TESTING AC08–15/SEC. Implement transactional transition RPC, immutable submission/review/client records, version/idempotency checks, revisions, external client hold/approval, build/check and deployment recording. Reuse email workspace; handoff appears automatically to next user and records history. Enforce latest evidence, self-approval prohibition and next-assignee availability. Test happy path, every revision/hold/retry, unauthorized direct mutations, stale/concurrent requests. Exit: complete tested state machine; no critical transition failure. Only use agreed D04/D06/D08 decisions.
+
+### Sprint 4 — Day 5: feature completion
+Read REQUIREMENTS US13/16–20, DATABASE, PERMISSIONS, TESTING relevant cases. Finish scoped dashboard, search/filter, deadline/next-action, private attachments and history. Implement authorized completed/archive view only under D01/D03. Integrate all features, run regression checks. No unapproved integrations or UI polish beyond usable baseline. Exit: all 20 stories implemented or explicitly blocked; freeze feature work, record gaps and release impact.
+
+### Sprint 5 — Day 6: validation
+Read TESTING, PERMISSIONS, WORKFLOW, HANDOFF. Run full AC/SEC suites, lint/typecheck/build and E2E on isolated environment. Include direct API/Storage, cross-user, revoked access, concurrency, stale reviews, data isolation and recovery prerequisites. Conduct stakeholder UAT if available; never fabricate sign-off. Fix critical/high defects, add regressions, create docs/TEST_REPORT.md with actual results and release recommendation. Exit: release candidate only if critical tests pass and scope decisions resolved; otherwise staging only.
+
+### Sprint 6 — Day 7: deployment/turnover
+Read DEPLOYMENT, TESTING release gates, HANDOFF and TEST_REPORT. Verify separate environments, auth SMTP, backups of DB/auth configuration and files, restore drill, production settings, stakeholder approval and explicit deploy authorization. Deploy approved commit, run smoke tests, verify access and capture URL if available. Prepare concise user/admin operation guide and rollback plan. Do not deploy real client data or retire existing tools without sign-off. Exit: documented production release or safe staging/demo with precise blockers.
+
+## Schedule control
+Day 1 staging foundation; Day 5 feature freeze; Day 6 testing; Day 7 release decision. Sprints overlap only on independent tasks. If schedule slips, agree scoped release with client and record deferred stories; never remove access control or required workflow gates. Update this backlog and HANDOFF after each PR/sprint.
