@@ -20,6 +20,7 @@
 ## Migration 1 readiness
 
 - I1–I3 and interim D09 coexistence are approved. Hosted synthetic testing is authorized on disposable Free projects. CLI management authentication is unavailable, so Free slots and target isolation have not been verified. Author Migration 1 only after checking the disposable runtime. See [Migration 1](IDENTITY_MIGRATION_1.md#phase-1-execution-status).
+- The user supplied `lrqqronkzseghtidunhc` for `ccc181-dev-replay-01`. It differs from the original project configured in MCP. The checkout is unlinked and the Cloud session has no disposable credentials or management authentication. An HTTPS health request was blocked by the Cloud CONNECT proxy with HTTP 403 before reaching Supabase. Dashboard settings, PostgreSQL, Auth, PostgREST, catalog and migration history remain unverified. No migration was authored or applied.
 
 ## Sprint 1 recovery audit
 
