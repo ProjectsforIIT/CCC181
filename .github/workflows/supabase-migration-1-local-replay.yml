@@ -17,10 +17,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install pinned Supabase CLI
+      - name: Install pinned replay tools
         run: >-
           npm install --prefix "$RUNNER_TEMP/jh-local-replay-cli"
-          --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
+          --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0 typescript@6.0.3
 
       - name: Verify fresh Docker stack, replay, and compare evidence
         run: python3 -B supabase/tests/replay_migration_1_local.py
