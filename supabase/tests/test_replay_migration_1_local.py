@@ -60,7 +60,7 @@ class ReplayTest(unittest.TestCase):
                 patch.object(local, "verify_authorization") as fixtures,
             ):
                 with self.assertRaisesRegex(VerificationError, "fresh baseline"):
-                    local.replay(fake_cli, {"PATH": "/usr/bin"}, work, work, "jh-m1-test")
+                    local.replay(fake_cli, {"PATH": "/usr/bin"}, work, work, "jh-m1-test", work / "typescript")
             self.assertEqual(list((work / "supabase/migrations").iterdir()), [])
             fixtures.assert_not_called()
 
@@ -113,10 +113,3 @@ class ReplayTest(unittest.TestCase):
             ]},
         }
         self.assertEqual(normalized(observed), EXPECTED)
-
-    def test_public_comparison_ignores_generator_version_but_rejects_added_schemas(self):
-        hosted = (local.ROOT / "src/types/database.ts").read_text()
-        self.assertEqual(local.public_types(hosted), local.public_types(hosted.replace('"17.1"', '"18.0"')))
-        self.assertNotEqual(local.public_types(hosted), local.public_types(hosted.replace("active: boolean", "active: string")))
-        with self.assertRaisesRegex(VerificationError, "exclusively describe the public schema"):
-            local.public_types(hosted.replace("  public: {", "  auth: {\n  }\n  public: {", 1))

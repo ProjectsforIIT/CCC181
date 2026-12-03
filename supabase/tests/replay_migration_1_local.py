@@ -97,20 +97,6 @@ def local_bindings(status, path):
     return pg, publishable, admin
 
 
-def public_types(source):
-    database = re.search(r"^export type Database = \{\n(.*?)^\}", source, re.M | re.S)
-    if not database:
-        raise VerificationError("Could not identify generated database types.")
-    fields = re.findall(r"^  (\w+): \{", database[1], re.M)
-    if fields not in (["public"], ["__InternalSupabase", "public"]):
-        raise VerificationError("Generated types do not exclusively describe the public schema.")
-    public = re.search(r"^  public: \{\n(.*?)^  \}", database[1], re.M | re.S)
-    if not public:
-        raise VerificationError("Missing generated public schema.")
-    # The hosted generator adds version and helper metadata outside this block.
-    return re.sub(r"\s+", "", public[1])
-
-
 def write_evidence(directory, filename, evidence):
     (directory / filename).write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
 
@@ -188,7 +174,7 @@ def cleanup_stack(cli, env, project):
     print("Temporary Supabase resources removed.", flush=True)
 
 
-def replay(cli, env, work, evidence, project):
+def replay(cli, env, work, evidence, project, compiler):
     if cli("3.5.0 version check", "--version").strip() != "3.5.0":
         raise VerificationError("Expected Supabase CLI 3.5.0.")
     write_evidence(evidence, "runner.json", {
@@ -261,11 +247,20 @@ def replay(cli, env, work, evidence, project):
         raise VerificationError("Expected all 69 hosted authorization and integrity assertions.")
     generated = cli("Local TypeScript type generation", "gen", "types", "--local", "--lang", "typescript",
                     "--schema", "public", timeout=120)
-    hosted = (ROOT / "src/types/database.ts").read_text()
-    public_shape = public_types(generated)
-    (evidence / "database.local.ts").write_text(generated)
-    if public_shape != public_types(hosted):
-        raise VerificationError("Generated public type shape differs from retained hosted output.")
+    local_types = work / "database.generated.ts"
+    local_types.write_text(generated)
+    comparison = json.loads(command([
+        "node", str(Path(__file__).with_name("compare_migration_1_types.cjs")), str(compiler),
+        str(local_types), str(ROOT / "src/types/database.ts"), str(evidence),
+    ], env, "Generated public types comparison"))
+    if comparison.get("status") != "match":
+        errors = {
+            "local_parse_error": "Could not parse the generated Database type.",
+            "local_schema_scope_mismatch": "Generated types do not exclusively describe the public schema.",
+            "hosted_schema_invalid": "Retained hosted types do not describe the expected public schema.",
+            "public_type_mismatch": "Generated public type shape differs from retained hosted output.",
+        }
+        raise VerificationError(errors.get(comparison.get("status"), "Generated type comparison failed."))
     write_evidence(evidence, "comparison.json", {
         "migration_version": VERSION, "migration_sha256": MIGRATION_SHA256,
         "authorization_assertions_passed": len(passed), "public_types_match": True,
@@ -292,6 +287,7 @@ def main():
     evidence = temp / "migration-1-replay-evidence"
     evidence.mkdir(mode=0o700)
     executable = temp / "jh-local-replay-cli/node_modules/.bin/supabase"
+    compiler = temp / "jh-local-replay-cli/node_modules/typescript"
     with tempfile.TemporaryDirectory(prefix="jh-m1-", dir=temp) as directory:
         work = Path(directory)
         project = work.name
@@ -305,7 +301,7 @@ def main():
 
         replay_failed = False
         try:
-            replay(cli, env, work, evidence, project)
+            replay(cli, env, work, evidence, project, compiler)
         except BaseException as error:
             replay_failed = True
             reason = str(error) if isinstance(error, VerificationError) else "Unexpected replay failure. Raw output withheld."
