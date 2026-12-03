@@ -16,6 +16,8 @@ FIELDS = {"id", "display_name", "active", "created_at"}
 
 def request(key, method, path, payload=None, token=None, schema="public"):
     headers = [f"apikey: {key}", f"Accept-Profile: {schema}", f"Content-Profile: {schema}"]
+    if path.startswith("/auth/v1/"):
+        headers.append("X-Supabase-Api-Version: 2024-01-01")
     if token:
         headers.append(f"Authorization: Bearer {token}")
     if any(any(c in h for c in '\r\n"\\') for h in headers):
@@ -41,6 +43,26 @@ def expect(condition, label):
     if not condition:
         raise VerificationError(f"FAIL: {label}")
     print(f"PASS: {label}", flush=True)
+
+
+def expect_auth_error(status, body, expected_status, expected_code, label):
+    code = body.get("code") if isinstance(body, dict) else None
+    known_codes = (
+        "signup_disabled", "invalid_credentials", "email_address_invalid",
+        "email_provider_disabled", "validation_failed", "bad_json",
+        "captcha_failed", "over_request_rate_limit", "over_email_send_rate_limit",
+    )
+    if status == expected_status and code == expected_code:
+        expect(True, label)
+        return
+    legacy_code = body.get("error_code") if isinstance(body, dict) else None
+    if code in known_codes:
+        diagnostic = f"code={code}"
+    elif legacy_code in known_codes:
+        diagnostic = f"legacy error_code={legacy_code}"
+    else:
+        diagnostic = "unrecognized Auth error format or code"
+    raise VerificationError(f"FAIL: {label} (HTTP {status}, {diagnostic})")
 
 
 def rejected(response):
@@ -145,14 +167,12 @@ def run(pg, publishable, admin, users, tag):
         created = result.get("user") or result
         if created.get("id"):
             users.append(str(UUID(created["id"])))
-    expect(status >= 400 and isinstance(result, dict) and result.get("code") == "signup_disabled",
-           "public registration disabled")
+    expect_auth_error(status, result, 422, "signup_disabled", "public registration disabled")
 
     status, result = request(publishable, "POST", "/auth/v1/token?grant_type=password", {
         "email": staff_email, "password": staff_password + "-invalid",
     })
-    expect(status == 400 and isinstance(result, dict) and result.get("code") == "invalid_credentials",
-           "invalid password denied")
+    expect_auth_error(status, result, 400, "invalid_credentials", "invalid password denied")
 
     tokens = {}
     for label, (user_id, email, password) in users_by_name.items():
