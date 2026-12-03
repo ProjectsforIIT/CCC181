@@ -10,11 +10,24 @@ from uuid import UUID, uuid4
 from disposable_db import REF, VerificationError, database, psql, verify_installed
 
 ORIGIN = f"https://{REF}.supabase.co"
+LOCAL_ORIGIN = "http://127.0.0.1:54321"
 PROFILES = "/rest/v1/profiles"
 FIELDS = {"id", "display_name", "active", "created_at"}
 
 
 def request(key, method, path, payload=None, token=None, schema="public"):
+    return _request(ORIGIN, key, method, path, payload, token, schema)
+
+
+def local_request(key, method, path, payload=None, token=None, schema="public"):
+    # A local legacy JWT must reach Auth/PostgREST as a bearer when no user token is supplied.
+    bearer = token or (key if re.fullmatch(r"[\w-]+\.[\w-]+\.[\w-]+", key) else None)
+    return _request(LOCAL_ORIGIN, key, method, path, payload, bearer, schema)
+
+
+def _request(origin, key, method, path, payload, token, schema):
+    if not path.startswith(("/auth/v1/", "/rest/v1/")) or any(c in path for c in '\r\n"\\'):
+        raise VerificationError("Invalid Auth or REST endpoint.")
     headers = [f"apikey: {key}", f"Accept-Profile: {schema}", f"Content-Profile: {schema}"]
     if path.startswith("/auth/v1/"):
         headers.append("X-Supabase-Api-Version: 2024-01-01")
@@ -22,14 +35,15 @@ def request(key, method, path, payload=None, token=None, schema="public"):
         headers.append(f"Authorization: Bearer {token}")
     if any(any(c in h for c in '\r\n"\\') for h in headers):
         raise VerificationError("Unexpected disposable API credential format.")
-    config = f'url = "{ORIGIN}{path}"\n'
+    config = f'url = "{origin}{path}"\n'
     config += "".join(f'header = "{h}"\n' for h in headers)
     if payload is not None:
         # Keep passwords and session tokens out of argv and diagnostics.
         body = json.dumps(payload).replace("\\", "\\\\").replace('"', '\\"')
         config += f'header = "Content-Type: application/json"\ndata = "{body}"\n'
+    transport = ["--noproxy", "*", "--proto", "=http"] if origin == LOCAL_ORIGIN else ["--proto", "=https"]
     result = subprocess.run(
-        ["curl", "-q", "--config", "-", "--request", method, "-sS",
+        ["curl", "-q", *transport, "--config", "-", "--request", method, "-sS",
          "--max-time", "20", "-w", "\n%{http_code}"],
         input=config, text=True, capture_output=True, timeout=25,
     )
@@ -126,12 +140,12 @@ def integrity_probes(pg, users_by_name):
         print(f"PASS: {label} (SQLSTATE {code})", flush=True)
 
 
-def run(pg, publishable, admin, users, tag):
+def run(pg, publishable, admin, users, tag, send):
     users_by_name = {}
     for label in ("staff-a", "staff-b", "inactive", "no-profile", "strategist", "admin"):
         email = f"{tag}-{label}@example.test"
         password = secrets.token_urlsafe(24)
-        status, user = request(admin, "POST", "/auth/v1/admin/users", {
+        status, user = send(admin, "POST", "/auth/v1/admin/users", {
             "email": email, "password": password, "email_confirm": True,
         })
         if status not in {200, 201}:
@@ -153,14 +167,14 @@ def run(pg, publishable, admin, users, tag):
     before = snapshot(pg, ids)
     staff_id, staff_email, staff_password = users_by_name["staff-a"]
     staff_path = PROFILES + f"?id=eq.{staff_id}"
-    expect(rejected(request(publishable, "GET", PROFILES)), "anonymous profile read denied")
-    expect(rejected(request(publishable, "POST", PROFILES, {
+    expect(rejected(send(publishable, "GET", PROFILES)), "anonymous profile read denied")
+    expect(rejected(send(publishable, "POST", PROFILES, {
         "id": users_by_name["no-profile"][0], "display_name": "unauthorized",
     })), "anonymous profile insert denied")
-    expect(rejected(request(publishable, "PATCH", staff_path, {"active": False})),
+    expect(rejected(send(publishable, "PATCH", staff_path, {"active": False})),
            "anonymous profile update denied")
-    expect(rejected(request(publishable, "DELETE", staff_path)), "anonymous profile delete denied")
-    status, result = request(publishable, "POST", "/auth/v1/signup", {
+    expect(rejected(send(publishable, "DELETE", staff_path)), "anonymous profile delete denied")
+    status, result = send(publishable, "POST", "/auth/v1/signup", {
         "email": f"{tag}-signup@example.test", "password": secrets.token_urlsafe(24),
     })
     if status < 300 and isinstance(result, dict):
@@ -169,29 +183,29 @@ def run(pg, publishable, admin, users, tag):
             users.append(str(UUID(created["id"])))
     expect_auth_error(status, result, 422, "signup_disabled", "public registration disabled")
 
-    status, result = request(publishable, "POST", "/auth/v1/token?grant_type=password", {
+    status, result = send(publishable, "POST", "/auth/v1/token?grant_type=password", {
         "email": staff_email, "password": staff_password + "-invalid",
     })
     expect_auth_error(status, result, 400, "invalid_credentials", "invalid password denied")
 
     tokens = {}
     for label, (user_id, email, password) in users_by_name.items():
-        status, session = request(publishable, "POST", "/auth/v1/token?grant_type=password", {
+        status, session = send(publishable, "POST", "/auth/v1/token?grant_type=password", {
             "email": email, "password": password,
         })
         if status != 200 or not session.get("access_token"):
             raise VerificationError(f"Real Auth sign-in failed for {label}.")
         token = tokens[label] = session["access_token"]
-        status, rows = request(publishable, "GET", PROFILES + "?select=*", token=token)
+        status, rows = send(publishable, "GET", PROFILES + "?select=*", token=token)
         expected = [] if label in {"no-profile", "inactive"} else [user_id]
         expect(status == 200 and isinstance(rows, list) and [row["id"] for row in rows] == expected
                and all(set(row) == FIELDS for row in rows), f"{label} profile visibility")
-        expect(rejected(request(publishable, "PATCH", PROFILES + f"?id=eq.{user_id}",
+        expect(rejected(send(publishable, "PATCH", PROFILES + f"?id=eq.{user_id}",
                                 {"active": False}, token)), f"{label} status update denied")
-        expect(rejected(request(publishable, "POST", PROFILES,
+        expect(rejected(send(publishable, "POST", PROFILES,
                                 {"id": users_by_name["no-profile"][0], "display_name": "unauthorized"}, token)),
                f"{label} profile insert denied")
-        expect(rejected(request(publishable, "DELETE", PROFILES + f"?id=eq.{user_id}", token=token)),
+        expect(rejected(send(publishable, "DELETE", PROFILES + f"?id=eq.{user_id}", token=token)),
                f"{label} profile delete denied")
         for method, path, payload in (
             ("GET", "/rest/v1/system_roles", None),
@@ -199,24 +213,24 @@ def run(pg, publishable, admin, users, tag):
             ("PATCH", f"/rest/v1/system_roles?user_id=eq.{user_id}", {"role": "admin"}),
             ("DELETE", f"/rest/v1/system_roles?user_id=eq.{user_id}", None),
         ):
-            denied, error = request(publishable, method, path, payload, token, "identity_private")
+            denied, error = send(publishable, method, path, payload, token, "identity_private")
             expect(denied == 406 and isinstance(error, dict) and error.get("code") == "PGRST106",
                    f"{label} private role {method} denied")
 
     for reader, target in (("staff-a", "staff-b"), ("staff-b", "staff-a")):
         other_id = users_by_name[target][0]
-        expect(request(publishable, "GET", PROFILES + f"?id=eq.{other_id}", token=tokens[reader])
+        expect(send(publishable, "GET", PROFILES + f"?id=eq.{other_id}", token=tokens[reader])
                == (200, []), f"{reader} cross-user read denied")
     expect(snapshot(pg, ids) == before, "denied requests left fixture state unchanged")
     integrity_probes(pg, users_by_name)
     expect(snapshot(pg, ids) == before, "integrity probes rolled back fixture changes")
 
     psql(pg, f"update public.profiles set active = false where id = '{staff_id}';")
-    expect(request(publishable, "GET", staff_path, token=tokens["staff-a"])
+    expect(send(publishable, "GET", staff_path, token=tokens["staff-a"])
            == (200, []), "same token denied after deactivation")
 
 
-def cleanup(pg, admin, users):
+def cleanup(pg, admin, users, send):
     if not users:
         return True
     ids = ", ".join(f"'{user_id}'" for user_id in users)
@@ -235,7 +249,7 @@ def cleanup(pg, admin, users):
     failures = 0
     for user_id in users:
         try:
-            status, _ = request(admin, "DELETE", f"/auth/v1/admin/users/{user_id}")
+            status, _ = send(admin, "DELETE", f"/auth/v1/admin/users/{user_id}")
             if status not in {200, 204}:
                 failures += 1
         except Exception:
@@ -245,23 +259,28 @@ def cleanup(pg, admin, users):
     return database_clean and failures == 0
 
 
+def verify_authorization(pg, publishable, admin, send, *, report_fixture_id=False):
+    verify_installed(pg)
+    tag = uuid4().hex
+    if report_fixture_id:
+        print(f"Synthetic fixture run ID: {tag}", flush=True)
+    users = []
+    try:
+        run(pg, publishable, admin, users, tag, send)
+    finally:
+        cleaned = cleanup(pg, admin, users, send)
+        if not cleaned and report_fixture_id:
+            print(f"Review fixture cleanup for run ID {tag} on the disposable project.", flush=True)
+    expect(cleaned, "synthetic fixtures removed")
+
+
 def main():
     publishable = os.environ.pop("DISPOSABLE_SUPABASE_PUBLISHABLE_KEY", "")
     admin = os.environ.pop("DISPOSABLE_SUPABASE_SECRET_KEY", "")
     if not publishable or not admin:
         raise VerificationError("Disposable publishable and server-side API bindings are required.")
     with database() as (pg, _):
-        verify_installed(pg)
-        tag = uuid4().hex
-        print(f"Synthetic fixture run ID: {tag}", flush=True)
-        users = []
-        try:
-            run(pg, publishable, admin, users, tag)
-        finally:
-            cleaned = cleanup(pg, admin, users)
-            if not cleaned:
-                print(f"Review fixture cleanup for run ID {tag} on the disposable project.", flush=True)
-        expect(cleaned, "synthetic fixtures removed")
+        verify_authorization(pg, publishable, admin, request, report_fixture_id=True)
 
 
 if __name__ == "__main__":

@@ -74,9 +74,25 @@ class HarnessSafeguardsTest(TestCase):
             ]) as request,
             redirect_stdout(output),
         ):
-            self.assertFalse(harness.cleanup({}, "test-admin", users))
+            self.assertFalse(harness.cleanup({}, "test-admin", users, request))
         self.assertEqual(request.call_args_list, [
             mock.call("test-admin", "DELETE", f"/auth/v1/admin/users/{user_id}") for user_id in users
         ])
         self.assertIn("failed for 2 account(s)", output.getvalue())
         self.assertNotIn("private", output.getvalue())
+
+    def test_local_transport_bypasses_proxies_without_changing_the_hosted_target(self):
+        with mock.patch.object(harness.subprocess, "run") as curl:
+            curl.return_value = harness.subprocess.CompletedProcess([], 0, stdout="{}\n200")
+            harness.local_request("local.legacy.jwt", "GET", "/auth/v1/settings")
+            self.assertIn("--noproxy", curl.call_args.args[0])
+            self.assertIn("=http", curl.call_args.args[0])
+            self.assertIn('url = "http://127.0.0.1:54321/auth/v1/settings"', curl.call_args.kwargs["input"])
+            self.assertIn('header = "Authorization: Bearer local.legacy.jwt"', curl.call_args.kwargs["input"])
+            harness.local_request("local.legacy.jwt", "GET", "/rest/v1/profiles", token="user-token")
+            self.assertIn('header = "Authorization: Bearer user-token"', curl.call_args.kwargs["input"])
+            with self.assertRaisesRegex(VerificationError, "Invalid Auth or REST endpoint"):
+                harness.local_request("test-key", "GET", "https://example.test")
+            harness.request("hosted-key", "GET", "/rest/v1/profiles")
+            self.assertIn("=https", curl.call_args.args[0])
+            self.assertIn(f'url = "{harness.ORIGIN}/rest/v1/profiles"', curl.call_args.kwargs["input"])

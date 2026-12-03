@@ -1,0 +1,35 @@
+name: Replay Migration 1 on a temporary local Supabase stack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out reviewed main commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Supabase CLI
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/jh-local-replay-cli"
+          --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
+
+      - name: Verify fresh Docker stack, replay, and compare evidence
+        run: python3 -B supabase/tests/replay_migration_1_local.py
+
+      - name: Retain sanitized replay evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: migration-1-local-evidence
+          path: ${{ runner.temp }}/migration-1-replay-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
