@@ -1,0 +1,31 @@
+name: Verify Migration 1 authorization on disposable Supabase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-disposable-db-preflight
+  cancel-in-progress: false
+
+jobs:
+  authorization:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: supabase-disposable
+    steps:
+      - name: Check out reviewed main commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify installed migration and run synthetic authorization checks
+        env:
+          DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+          DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
+          DISPOSABLE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DISPOSABLE_SUPABASE_PUBLISHABLE_KEY }}
+          DISPOSABLE_SUPABASE_SECRET_KEY: ${{ secrets.DISPOSABLE_SUPABASE_SECRET_KEY }}
+        run: python3 -B supabase/tests/identity_migration_1.py

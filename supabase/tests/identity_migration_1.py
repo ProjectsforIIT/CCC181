@@ -57,8 +57,54 @@ def snapshot(pg, ids):
     """)
 
 
-def run(pg, publishable, admin, users):
-    tag = uuid4().hex
+def integrity_probes(pg, users_by_name):
+    staff = users_by_name["staff-a"][0]
+    grantor = users_by_name["staff-b"][0]
+    unprofiled = users_by_name["no-profile"][0]
+    admin = users_by_name["admin"][0]
+    probes = (
+        ("orphan profile", "23503",
+         f"insert into public.profiles (id, display_name) values ('{uuid4()}', 'orphan')"),
+        ("orphan role recipient", "23503",
+         f"insert into identity_private.system_roles (user_id, role) values ('{unprofiled}', 'admin')"),
+        ("orphan role grantor", "23503",
+         "insert into identity_private.system_roles (user_id, role, granted_by) "
+         f"values ('{staff}', 'admin', '{unprofiled}')"),
+        ("duplicate role grant", "23505",
+         f"insert into identity_private.system_roles (user_id, role) values ('{admin}', 'admin')"),
+        ("invalid role", "23514",
+         f"insert into identity_private.system_roles (user_id, role) values ('{staff}', 'invalid')"),
+        ("blank display name", "23514",
+         f"update public.profiles set display_name = '   ' where id = '{staff}'"),
+        ("auth user with a profile cannot be deleted", "23503",
+         f"delete from auth.users where id = '{staff}'"),
+        ("profile with a role cannot be deleted", "23503",
+         f"delete from public.profiles where id = '{admin}'"),
+        ("profile attributed as role grantor cannot be deleted", "23503",
+         f"delete from public.profiles where id = '{grantor}'"),
+    )
+    for label, code, statement in probes:
+        try:
+            psql(pg, f"""
+                begin;
+                update identity_private.system_roles set granted_by = '{grantor}'
+                    where user_id = '{admin}' and role = 'admin';
+                do $probe$
+                begin
+                    {statement};
+                    raise exception 'integrity probe unexpectedly succeeded';
+                exception when sqlstate '{code}' then
+                    null;
+                end;
+                $probe$;
+                rollback;
+            """)
+        except VerificationError:
+            raise VerificationError(f"FAIL: {label} (expected SQLSTATE {code})") from None
+        print(f"PASS: {label} (SQLSTATE {code})", flush=True)
+
+
+def run(pg, publishable, admin, users, tag):
     users_by_name = {}
     for label in ("staff-a", "staff-b", "inactive", "no-profile", "strategist", "admin"):
         email = f"{tag}-{label}@example.test"
@@ -82,7 +128,16 @@ def run(pg, publishable, admin, users):
         if label in {"admin", "strategist"}:
             psql(pg, f"insert into identity_private.system_roles (user_id, role) values ('{user_id}', '{label}');")
 
+    before = snapshot(pg, ids)
+    staff_id, staff_email, staff_password = users_by_name["staff-a"]
+    staff_path = PROFILES + f"?id=eq.{staff_id}"
     expect(rejected(request(publishable, "GET", PROFILES)), "anonymous profile read denied")
+    expect(rejected(request(publishable, "POST", PROFILES, {
+        "id": users_by_name["no-profile"][0], "display_name": "unauthorized",
+    })), "anonymous profile insert denied")
+    expect(rejected(request(publishable, "PATCH", staff_path, {"active": False})),
+           "anonymous profile update denied")
+    expect(rejected(request(publishable, "DELETE", staff_path)), "anonymous profile delete denied")
     status, result = request(publishable, "POST", "/auth/v1/signup", {
         "email": f"{tag}-signup@example.test", "password": secrets.token_urlsafe(24),
     })
@@ -93,7 +148,12 @@ def run(pg, publishable, admin, users):
     expect(status >= 400 and isinstance(result, dict) and result.get("code") == "signup_disabled",
            "public registration disabled")
 
-    before = snapshot(pg, ids)
+    status, result = request(publishable, "POST", "/auth/v1/token?grant_type=password", {
+        "email": staff_email, "password": staff_password + "-invalid",
+    })
+    expect(status == 400 and isinstance(result, dict) and result.get("code") == "invalid_credentials",
+           "invalid password denied")
+
     tokens = {}
     for label, (user_id, email, password) in users_by_name.items():
         status, session = request(publishable, "POST", "/auth/v1/token?grant_type=password", {
@@ -109,7 +169,7 @@ def run(pg, publishable, admin, users):
         expect(rejected(request(publishable, "PATCH", PROFILES + f"?id=eq.{user_id}",
                                 {"active": False}, token)), f"{label} status update denied")
         expect(rejected(request(publishable, "POST", PROFILES,
-                                {"id": user_id, "display_name": "unauthorized"}, token)),
+                                {"id": users_by_name["no-profile"][0], "display_name": "unauthorized"}, token)),
                f"{label} profile insert denied")
         expect(rejected(request(publishable, "DELETE", PROFILES + f"?id=eq.{user_id}", token=token)),
                f"{label} profile delete denied")
@@ -128,11 +188,41 @@ def run(pg, publishable, admin, users):
         expect(request(publishable, "GET", PROFILES + f"?id=eq.{other_id}", token=tokens[reader])
                == (200, []), f"{reader} cross-user read denied")
     expect(snapshot(pg, ids) == before, "denied requests left fixture state unchanged")
+    integrity_probes(pg, users_by_name)
+    expect(snapshot(pg, ids) == before, "integrity probes rolled back fixture changes")
 
-    staff_id = users_by_name["staff-a"][0]
     psql(pg, f"update public.profiles set active = false where id = '{staff_id}';")
-    expect(request(publishable, "GET", PROFILES + f"?id=eq.{staff_id}", token=tokens["staff-a"])
+    expect(request(publishable, "GET", staff_path, token=tokens["staff-a"])
            == (200, []), "same token denied after deactivation")
+
+
+def cleanup(pg, admin, users):
+    if not users:
+        return True
+    ids = ", ".join(f"'{user_id}'" for user_id in users)
+    database_clean = True
+    try:
+        psql(pg, f"""
+            begin;
+            delete from identity_private.system_roles where user_id in ({ids});
+            delete from public.profiles where id in ({ids});
+            commit;
+        """)
+    except Exception:
+        database_clean = False
+        print("Synthetic database fixture cleanup failed. Raw diagnostics withheld.", flush=True)
+
+    failures = 0
+    for user_id in users:
+        try:
+            status, _ = request(admin, "DELETE", f"/auth/v1/admin/users/{user_id}")
+            if status not in {200, 204}:
+                failures += 1
+        except Exception:
+            failures += 1
+    if failures:
+        print(f"Synthetic Auth cleanup failed for {failures} account(s). Raw diagnostics withheld.", flush=True)
+    return database_clean and failures == 0
 
 
 def main():
@@ -142,22 +232,16 @@ def main():
         raise VerificationError("Disposable publishable and server-side API bindings are required.")
     with database() as (pg, _):
         verify_installed(pg)
+        tag = uuid4().hex
+        print(f"Synthetic fixture run ID: {tag}", flush=True)
         users = []
         try:
-            run(pg, publishable, admin, users)
+            run(pg, publishable, admin, users, tag)
         finally:
-            if users:
-                ids = ", ".join(f"'{user_id}'" for user_id in users)
-                psql(pg, f"""
-                    begin;
-                    delete from identity_private.system_roles where user_id in ({ids});
-                    delete from public.profiles where id in ({ids});
-                    commit;
-                """)
-                for user_id in users:
-                    status, _ = request(admin, "DELETE", f"/auth/v1/admin/users/{user_id}")
-                    if status not in {200, 204}:
-                        raise VerificationError("Synthetic Auth cleanup failed. Review the disposable Auth account list.")
+            cleaned = cleanup(pg, admin, users)
+            if not cleaned:
+                print(f"Review fixture cleanup for run ID {tag} on the disposable project.", flush=True)
+        expect(cleaned, "synthetic fixtures removed")
 
 
 if __name__ == "__main__":
