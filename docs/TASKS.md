@@ -29,6 +29,12 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T11 | 5 | Full functional/security/integration/UAT, fixes | All | Backlog | Actual report + decision |
 | T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
 
+## Delivery and handover dependencies
+
+- D09 remains open for separate hosted synthetic staging, legacy cutover, company production ownership and billing, privileged account provisioning, and operational handover. Use the [production handover checklist](DEPLOYMENT.md#8-production-handover-checklist) as the T12 acceptance evidence, including restore testing, developer access removal, and company sign-off.
+- Agent 1 owns backend security and the canonical migration sequence. Agent 2 owns frontend and UI/UX. Agent 3 coordinates workflow integration, testing, CI/CD, staging, and deployment. The proposed company operators take over production after acceptance under the one-time sale agreement.
+- Continue local setup with the pinned CLI and tracked config on a Docker host with adequate storage. The Codex Cloud storage blocker leaves local identity and RLS testing pending. Keep Sprint 2 backend work gated.
+
 ## Dependencies
 
 - Review the [Sprint 1 recovery audit](SPRINT_1_RECOVERY.md) before implementation. T02 requires reproducible migrations and real identity and authorization checks. T03–T04 remain gated by that evidence and D05/D07/D08. Keep the existing email workspace shell.

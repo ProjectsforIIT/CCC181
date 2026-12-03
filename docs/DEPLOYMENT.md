@@ -2,13 +2,27 @@
 
 **Status:** The Sprint 1 shell builds a Pages artifact locally. Hosted staging resources and access are unverified. Free-tier staging is the initial target. Verify provider quotas, terms, backup/SMTP restrictions and project pausing at setup using the official links below.
 
-## 1. Environments and ownership
+## 1. Delivery model, environments, and ownership
+
+The delivery model is a **one-time software sale**. The development team develops, tests, deploys, and hands over the completed system. JH Studios must be able to operate it after handover without relying on developer devices, personal accounts, credentials, or availability. The sale agreement governs source ownership and licensing, expense allocation, warranty, and any post-sale services.
+
+The proposed production architecture is React on Cloudflare Pages, managed Supabase PostgreSQL and Auth, private Supabase Storage, and approved server-side operations or Supabase Edge Functions. GitHub holds the reviewed source and canonical migrations. A company-owned Supabase Pro project is a preference for review. Provider selection, plans, costs, and account arrangements require company approval under D09. The managed target requires no developer-owned server.
+
 | Environment | Resources | Data |
 |---|---|---|
 | Local | Vite + local Supabase CLI runtime | Synthetic seed only |
 | Staging | Dedicated Supabase project + Cloudflare Pages project/preview | Synthetic test data only |
-| Production | Separate organization-owned Supabase and Cloudflare resources | Authorized client data only after release approval |
-Do not connect untrusted PR previews to production. Use separate project references, keys, auth redirects and configuration. If free quotas cannot support separation, use local plus hosted staging; do not share production secrets or live data with development. Agency owns accounts, MFA and recovery access; minimum necessary collaborator privileges.
+| Production | Dedicated company-owned Supabase project, Cloudflare Pages project and domain | Authorized client data only after release approval |
+Use separate project references, credentials, and Auth redirects for each environment. Keep production data and credentials out of development, staging, and pull request previews. Confirm the hosted staging owner, cost, access list, and retention before provisioning.
+
+| Production asset or responsibility | Proposed accountable party and handover evidence |
+|---|---|
+| Supabase organization, project, data, and billing | JH Studios controls the organization, project, billing contacts, and administrative recovery. Confirm the plan and approved spend before provisioning. |
+| Cloudflare Pages, domain, and DNS | JH Studios controls the Cloudflare account, domain registration, DNS changes, and recovery channels. |
+| SMTP and transactional email | JH Studios controls the sending service, sender domain, credentials, billing, and recovery. Verify invite and password recovery delivery. |
+| Source, migrations, and release permissions | Confirm repository and CI access under the software sale agreement. The agreement governs source ownership and licensing. Agent 1 remains the sole canonical migration owner during delivery. |
+| Admin accounts and developer access | Company-controlled Admin accounts use MFA and documented recovery. Developers receive individual, revocable least-privilege access. Production automation uses company-controlled identities. |
+| Recurring costs and operations | Propose JH Studios as the payer for approved recurring hosting, domain, email, and related costs, subject to the sale agreement. Name company operators for monitoring, backups, recovery, and subsequent releases. Agent 3 coordinates deployment and handover during delivery. |
 
 ## 2. Local setup (Sprint 1)
 These instructions apply to the Supabase target after the relevant D09 foundation decisions. Use isolated synthetic fixtures and review any account/data mapping and recovery with the repository and operations owners before a cutover. The current Express app setup is in the [repository README](../README.md).
@@ -19,7 +33,7 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-Use the project's browser-safe `sb_publishable_` key. The dev server supports a standard hosted Supabase origin or `http://127.0.0.1` with a local Supabase port. Production builds accept a standard hosted Supabase HTTPS origin. All `VITE_` settings are public. Store service-role and SMTP credentials in server-side secret settings. Once approved identity migrations exist, use the Supabase CLI and Docker for local resets, type generation and synthetic fixtures. See [handoff](HANDOFF.md) for current verification.
+Use the project's browser-safe `sb_publishable_` key. The dev server supports a standard hosted Supabase origin or `http://127.0.0.1` with a local Supabase port. Production builds accept a standard hosted Supabase HTTPS origin. All `VITE_` settings are public. Store service-role and SMTP credentials in server-side secret settings. Once approved identity migrations exist, use the Supabase CLI and Docker for local resets, type generation and synthetic fixtures. See [local setup](SUPABASE_LOCAL.md) for CLI 3.5.0 and reproducible setup on desktop and laptop environments, and [handoff](HANDOFF.md) for current verification.
 
 ## 3. Staging backend
 1. Create agency/team-approved staging project. Enable TLS, configure Auth site URL/allowed exact redirect URLs, disable public signup, invite-only accounts and admin MFA. Set up custom SMTP when needed for real invitations/recovery; verify flows. Do not use default restricted mail service as production delivery.
@@ -42,8 +56,25 @@ Use short-lived feature branches in the approved private repository. Require pee
 - Back up private attachment bytes and manifest (object path, size, hash and DB linkage); database backup alone does not back up file bytes. Use approved encrypted destination and authorized access, not public repo. Record backup timestamps and verify checksums.
 - Restore to isolated project; verify users/access recovery, row counts, sample relationships, workflow history, attachment integrity and smoke tests. Measure recovery time and data loss; compare to agreed targets. Delete test copies under retention policy. Do not overwrite production during a drill.
 
-## 7. Rollback and handover
-If smoke/security fails: halt rollout, prevent new writes if needed, revert to prior compatible frontend deployment; apply reviewed corrective migration or restore only with approval and impact assessment. Never blindly roll back schema or lose new records. Document incident, timestamps, backup, recovery and retest. Hand over agency-owned credentials via secure channel, administrator guide, maintenance/backup responsibility, dependency updates and remaining issues. Do not retire existing Notion workflow before approved migration and successful UAT.
+## 7. Legacy coexistence and cutover
+
+The legacy Express backend serves static login/dashboard pages and implements JWT-cookie login, logout, current-user lookup, and Admin-only employee creation against its PostgreSQL `public.users` table. Keeping it reachable in production would require a separately operated Node/Express runtime, PostgreSQL connectivity, HTTPS, and managed secrets. Its continued use requires explicit hosting and support approval.
+
+- Retain the legacy app and database during evaluation. Inventory staff accounts, dependencies, and records before a cutover.
+- Replace login, session handling, and current-user access with verified Supabase Auth and Auth-linked profiles. Replace direct employee creation with approved invite-only account provisioning. Agree on account mapping or re-invitation and required record retention before moving any data.
+- Retire legacy pages, routes, and runtime after approved cutover, successful UAT, and a verified rollback path. Preserve required records. Continue the existing Notion workflow until its approved transition and UAT.
+
+## 8. Production handover checklist
+
+- [ ] Deliver reviewed source, canonical migrations, pinned tooling, and the reproducible build and replay procedure. Verify repository and CI access under the sale agreement.
+- [ ] Confirm company control of Supabase, Cloudflare Pages, DNS/domain, SMTP, billing contacts, and recovery channels. Record approved plans, spend, and account owners.
+- [ ] Provision and test company-controlled Admin accounts with MFA, documented account recovery, and a controlled initial Admin procedure.
+- [ ] Rotate delivery credentials as agreed. Store server and CI secrets in approved company-controlled secret stores and verify production automation uses company-controlled identities.
+- [ ] Deliver separate encrypted database and Storage backups, a Storage manifest, retention and recovery targets, and evidence of a successful isolated restoration.
+- [ ] Deliver the deployment and rollback runbooks. Record release commit, migration sequence, approved change window, stop conditions, and recovery authority. On a failed smoke check, halt rollout and use a compatible prior frontend or a reviewed corrective migration. A restore requires authorization and a data-loss assessment.
+- [ ] Deliver employee and administrator guides, the monitoring and incident-response runbook, alert recipients, and named operators for backup, recovery, billing, and dependency updates.
+- [ ] Verify operation from company-controlled accounts, revoke developer access and retire delivery-only credentials, then recheck sign-in, invite/recovery, deployment access, and monitoring.
+- [ ] Obtain company acceptance testing and release sign-off. Record known limitations, warranty terms, and the boundaries of any paid or agreed post-sale maintenance in the sale agreement.
 
 ## Official setup references (verify at implementation)
 - https://developers.cloudflare.com/pages/framework-guides/deploy-a-vite3-project/

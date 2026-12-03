@@ -2,8 +2,20 @@
 
 - Sprint 1 local foundation, 3 Dec 2026.
 - Status — The local shell, browser auth wiring, and CI configuration are implemented. The identity, authorization, and hosted staging gates remain open.
-- Branch and commit — `work`, fast-forwarded to `7771f55` from `origin/work` to obtain the Sprint 0 contracts.
+- Branch — `work`. Local Supabase setup is based on `573cad2`. Use `git rev-parse HEAD` after checkout to confirm the transfer commit.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
+
+## Laptop continuation
+
+1. Bring over the reviewed `work` commit from the approved private GitHub destination or import the transfer bundle into a checkout that contains `573cad2`. Keep existing laptop edits on a separate branch before switching.
+2. With Node 24 and a local Docker daemon with adequate storage, run `npm ci` from the repository root. Follow [Disposable local Supabase](SUPABASE_LOCAL.md) to start the unlinked `jh-studios-local` stack with CLI 3.5.0. Confirm that Auth, REST, and PostgreSQL point to loopback. Use only local browser-safe configuration in an ignored environment file and synthetic test data.
+3. Verify database, Auth, and REST readiness, then run lint, typecheck, unit tests, and the build. The Cloud startup stopped at Docker layer registration with `no space left on device`. No identity migrations have been authored or tested.
+4. Confirm the invite-only identity lifecycle and remaining D09 coexistence and staging decisions before authoring migrations. D05, D07, and D08 remain open. Sprint 2 backend work awaits real identity and RLS evidence. Agent 1 owns canonical migrations and Agent 3 retains integration and deployment coordination.
+
+## Delivery and ownership alignment
+
+- The delivery model is a one-time software sale. The proposed company-controlled production stack is Cloudflare Pages with managed Supabase PostgreSQL, Auth, private Storage, and approved server-side functions. D09 remains open for provider and plan approval, billing, designated operators, staging, cutover, recovery, and sale agreement terms. See the [deployment plan](DEPLOYMENT.md).
+- Preserve local CLI 3.5.0 and the unlinked configuration for reproducible development. Docker storage exhaustion is a local verification blocker. Production uses managed services and does not depend on this Cloud Docker daemon. Real identity and RLS tests remain a Sprint 2 gate. D05, D07, and D08 remain open.
 
 ## Sprint 1 recovery audit
 
