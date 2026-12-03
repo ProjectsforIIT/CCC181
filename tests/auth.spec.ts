@@ -61,6 +61,11 @@ test('a synthetic session survives refresh and logout clears protected navigatio
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto('/emails/synthetic')
+  await expect(page.getByRole('heading', { name: 'Email workspace' })).toBeVisible()
+  for (const name of ['Brief', 'Deadline', 'Assignments']) {
+    await expect(page.getByRole('region', { name })).toContainText('Placeholder')
+  }
   await page.goto('/admin/users')
   await expect(page.getByRole('heading', { name: 'Account management unavailable' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()

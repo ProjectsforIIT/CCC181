@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Workspace } from '../components/layout/Workspace'
 import { Login } from '../features/auth/Login'
+import { EmailWorkspace } from '../features/emails/EmailWorkspace'
 import { supabase } from '../lib/supabase'
 
 const dashboardModules = [
@@ -69,7 +70,7 @@ function ConfiguredApp({ client }: { client: SupabaseClient }) {
         <Route path="/brands" element={<Area title="Brands" description="Brand and flow records will appear here." />} />
         <Route path="/brands/:id" element={<Area title="Brand" description="Approved brand details will appear here." />} />
         <Route path="/flows/:id" element={<Area title="Email flow" description="Approved flow details will appear here." />} />
-        <Route path="/emails/:id" element={<Area title="Email workspace" description="Brief, Copy, Design, Build, History, and Attachments." />} />
+        <Route path="/emails/:id" element={<EmailWorkspace />} />
         <Route path="/archive" element={<Area title="Archive" description="Scoped completed work will appear here." />} />
         <Route path="/admin/users" element={<Area title="Account management unavailable" description="Account administration requires backend authorization." />} />
         <Route path="/" element={<Navigate replace to="/dashboard" />} />

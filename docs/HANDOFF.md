@@ -5,6 +5,19 @@
 - Branch and commit — `work`, fast-forwarded to `7771f55` from `origin/work` to obtain the Sprint 0 contracts.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
+## Sprint 1 recovery audit
+
+- Agent 1 Data API connectivity **PASSED** with HTTP 200 and `[]` for the anonymous `limit=0` query. `public.test_table` has zero rows and RLS is enabled without `FORCE ROW LEVEL SECURITY`. Anonymous row visibility is **NOT EMPIRICALLY VERIFIED**. The `USING (true)` SELECT policy and the extra `REFERENCES`, `TRIGGER`, and `TRUNCATE` privileges for `anon` and `authenticated` require security review. Application-table RLS, authentication enforcement, and cross-user isolation remain **PENDING**. See the [verification evidence](SPRINT_1_RECOVERY.md#agent-1-data-api-verification).
+
+- The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the proposed sole migration owner, pending confirmation. Sprint 2 backend work awaits the reviewed recovery gate and D05/D07/D08.
+
+## Sprint 2 workspace shell and prerequisite check
+
+- At `206180a`, the repository still has no Supabase migrations. Sprint 1 live profile and role checks, RLS, and backend revocation evidence remain pending. The decision register has no approvals for D05 brand scope, D07 brief/deadline and assignment validation, or D08 reassignment. T03 and T04 are blocked.
+- Added the reusable EmailWorkspace shell at /emails/:id with Brief, Deadline, and Assignments placeholders. Its presentation slots can render authorized content once available. The shell fetches no records and submits no changes.
+- Lint, typecheck, build, 8 unit tests, and 3 Playwright tests against mocked Auth passed after the shell change. Playwright verifies anonymous redirection and the synthetic signed-in shell. These checks cover the existing frontend. Two-user direct API tests for scoped reads and writes, parent relationships, and assignment changes await the database foundation.
+- No Sprint 2 migrations or backend interfaces are available for Sprint 3. After the foundation and scope decisions are confirmed, verify the email version and assignment interfaces under concurrency and authorization tests before using them in workflow actions.
+
 ## Sprint 1 implementation and verification
 
 - Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. The decision register records no approvals. D09 still needs a repository placement/coexistence decision and the proposed migration owner needs confirmation. Confirm the invite-only identity and permissions contract before implementing sensitive operations. Hold Sprint 2 schema work until its contracts and Sprint 1 gate are cleared.
