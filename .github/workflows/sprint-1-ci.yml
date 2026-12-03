@@ -21,6 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Test Migration 1 generated-type comparator
+        run: node --test supabase/tests/compare_migration_1_types.test.cjs
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
