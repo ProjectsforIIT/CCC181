@@ -26,6 +26,14 @@ BASELINE = {
     "auth_present": True, "authenticated_public_usage": True,
     "profile_present": False, "private_schema_present": False, "public_tables": 0,
 }
+COMMAND_FAILURE_HINTS = (
+    ("Docker data filesystem ran out of space or quota.", ("no space left on device", "disk quota exceeded")),
+    ("A local service port is already in use.", ("port is already allocated", "address already in use")),
+    ("Docker daemon or socket is unavailable.", ("cannot connect to the docker daemon", "docker.sock: connect")),
+    ("An image registry denied the request.", ("pull access denied", "unauthorized", "403 forbidden", "429 too many requests")),
+    ("A registry or container network request failed.", ("no such host", "i/o timeout", "connection refused")),
+    ("A local service failed its health check.", ("unhealthy", "health check failed", "healthcheck failed")),
+)
 
 
 def command(args, env, label, timeout=30):
@@ -37,7 +45,7 @@ def command(args, env, label, timeout=30):
     except OSError:
         raise VerificationError(f"{label} could not start.") from None
     try:
-        stdout, _ = process.communicate(timeout=timeout)
+        stdout, stderr = process.communicate(timeout=timeout)
     except BaseException as error:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -50,7 +58,12 @@ def command(args, env, label, timeout=30):
             raise VerificationError(f"{label} timed out.") from None
         raise
     if process.returncode:
-        raise VerificationError(f"{label} failed (exit status {process.returncode}). Raw output withheld.")
+        combined = (stdout + stderr).lower()
+        hint = next((description for description, markers in COMMAND_FAILURE_HINTS
+                     if any(marker in combined for marker in markers)), "")
+        raise VerificationError(" ".join(part for part in (
+            f"{label} failed (exit status {process.returncode}).", hint, "Raw output withheld.",
+        ) if part))
     return stdout
 
 
@@ -118,8 +131,14 @@ def verify_runner(env):
 
 def container_evidence(env, project):
     images = {}
-    for service, port in (("db", "54322"), ("kong", "54321"), ("auth", None), ("rest", None)):
-        name = f"supabase_{service}_{project}"
+    label = f"label=com.supabase.cli.project={project}"
+    names = command(["docker", "ps", "--filter", label, "--format", "{{.Names}}"],
+                    env, "Stack container inventory").splitlines()
+    required = {f"supabase_{service}_{project}": port
+                for service, port in (("db", "54322"), ("kong", "54321"), ("auth", None), ("rest", None))}
+    if not required.keys() <= set(names):
+        raise VerificationError("The replay stack is missing a required running container.")
+    for name in names:
         output = command(
             ["docker", "inspect", "--format", "{{json .Config.Image}}\n{{json .NetworkSettings.Ports}}", name],
             env, "Stack container verification",
@@ -128,9 +147,10 @@ def container_evidence(env, project):
         bindings = [binding for group in (ports or {}).values() for binding in (group or [])]
         if any(binding["HostIp"] != "127.0.0.1" for binding in bindings):
             raise VerificationError("A replay container published a port outside loopback.")
+        port = required.get(name)
         if port and not any(binding["HostPort"] == port for binding in bindings):
             raise VerificationError("A required local port was not published by the replay stack.")
-        images[service] = image
+        images[name] = image
     return images
 
 
@@ -148,17 +168,23 @@ def cleanup_stack(cli, env, project):
     except VerificationError:
         print("Supabase stop failed. Checking only this job's labeled Docker resources.", flush=True)
     label = f"label=com.supabase.cli.project={project}"
-    for list_args, remove_args in (
-        (["ps", "-aq"], ["rm", "-fv"]),
-        (["volume", "ls", "-q"], ["volume", "rm"]),
-        (["network", "ls", "-q"], ["network", "rm"]),
+    failures = []
+    for resource, list_args, remove_args in (
+        ("containers", ["ps", "-aq"], ["rm", "-fv"]),
+        ("volumes", ["volume", "ls", "-q"], ["volume", "rm"]),
+        ("networks", ["network", "ls", "-q"], ["network", "rm"]),
     ):
-        find = ["docker", *list_args, "--filter", label]
-        remaining = command(find, env, "Local Docker cleanup inventory").split()
-        if remaining:
-            command(["docker", *remove_args, *remaining], env, "Local Docker resource removal")
-        if command(find, env, "Local Docker cleanup verification").strip():
-            raise VerificationError("Temporary Docker resources remain after cleanup.")
+        try:
+            find = ["docker", *list_args, "--filter", label]
+            remaining = command(find, env, "Local Docker cleanup inventory").split()
+            if remaining:
+                command(["docker", *remove_args, *remaining], env, "Local Docker resource removal")
+            if command(find, env, "Local Docker cleanup verification").strip():
+                failures.append(resource)
+        except VerificationError:
+            failures.append(resource)
+    if failures:
+        raise VerificationError(f"Could not verify removal of temporary Docker {', '.join(failures)}.")
     print("Temporary Supabase resources removed.", flush=True)
 
 
@@ -277,11 +303,25 @@ def main():
         def cli(label, *args, timeout=30):
             return command([str(executable), "--workdir", directory, *args], env, label, timeout)
 
+        replay_failed = False
         try:
             replay(cli, env, work, evidence, project)
+        except BaseException as error:
+            replay_failed = True
+            reason = str(error) if isinstance(error, VerificationError) else "Unexpected replay failure. Raw output withheld."
+            write_evidence(evidence, "failure.json", {"error": reason})
+            raise
         finally:
             if (work / "supabase/config.jsonc").exists():
-                cleanup_stack(cli, env, project)
+                try:
+                    cleanup_stack(cli, env, project)
+                except VerificationError as error:
+                    write_evidence(evidence, "cleanup.json", {"removed": False, "error": str(error)})
+                    print(str(error), flush=True)
+                    if not replay_failed:
+                        raise
+                else:
+                    write_evidence(evidence, "cleanup.json", {"removed": True})
 
 
 if __name__ == "__main__":

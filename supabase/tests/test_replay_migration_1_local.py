@@ -73,6 +73,36 @@ class ReplayTest(unittest.TestCase):
         for command in commands[:1] + commands[2:]:
             self.assertEqual(command[-2:], ["--filter", "label=com.supabase.cli.project=jh-m1-test"])
 
+    def test_cleanup_continues_after_a_container_removal_failure(self):
+        cli = Mock()
+        with patch.object(local, "command", side_effect=[
+            "container123\n", VerificationError("removal failed"), "", "", "", "",
+        ]) as docker:
+            with self.assertRaisesRegex(VerificationError, "temporary Docker containers"):
+                local.cleanup_stack(cli, {}, "jh-m1-test")
+        self.assertTrue(any(call.args[0][:3] == ["docker", "network", "ls"] for call in docker.call_args_list))
+
+    def test_startup_diagnostic_classifies_known_failure_without_echoing_output(self):
+        process = Mock(returncode=1)
+        process.communicate.return_value = ("local-secret-in-stdout", "no space left on device: local-secret-in-stderr")
+        with patch.object(local.subprocess, "Popen", return_value=process):
+            with self.assertRaisesRegex(VerificationError, "filesystem ran out of space") as error:
+                local.command(["supabase", "start"], {}, "Local Supabase start")
+        self.assertNotIn("local-secret", str(error.exception))
+
+    def test_rejects_non_loopback_ports_on_optional_services(self):
+        services = ("db", "kong", "auth", "rest", "inbucket")
+        names = "\n".join(f"supabase_{service}_jh-m1-test" for service in services)
+        def inspect_result(port=None, host="127.0.0.1"):
+            ports = {"80/tcp": [{"HostIp": host, "HostPort": port}]} if port else {}
+            return f'"test-image"\n{json.dumps(ports)}\n'
+        with patch.object(local, "command", side_effect=[
+            names, inspect_result("54322"), inspect_result("54321"), inspect_result(), inspect_result(),
+            inspect_result("54324", "0.0.0.0"),
+        ]):
+            with self.assertRaisesRegex(VerificationError, "outside loopback"):
+                local.container_evidence({}, "jh-m1-test")
+
     def test_canonical_hash_and_normalized_catalog(self):
         path = local.ROOT / "supabase" / "migrations" / FILENAME
         self.assertEqual(sha256(path.read_bytes()).hexdigest(), local.MIGRATION_SHA256)
