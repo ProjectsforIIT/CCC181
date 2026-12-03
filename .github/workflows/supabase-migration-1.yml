@@ -1,0 +1,34 @@
+name: Apply Migration 1 to disposable Supabase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-disposable-db-preflight
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: supabase-disposable
+    steps:
+      - name: Check out reviewed main commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Supabase CLI
+        run: |
+          npm install --prefix "$RUNNER_TEMP/jh-supabase-cli" \
+            --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
+
+      - name: Verify target and apply the canonical migration
+        env:
+          DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+          DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
+        run: python3 -B supabase/tests/apply_disposable_migration_1.py

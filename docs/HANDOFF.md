@@ -17,10 +17,11 @@
 - The delivery model is a one-time software sale. The proposed company-controlled production stack is Cloudflare Pages with managed Supabase PostgreSQL, Auth, private Storage, and approved server-side functions. D09 remains open for provider and plan approval, billing, designated operators, staging, cutover, recovery, and sale agreement terms. See the [deployment plan](DEPLOYMENT.md).
 - Preserve local CLI 3.5.0 and the unlinked configuration for reproducible development. Docker storage exhaustion is a local verification blocker. Production uses managed services and does not depend on this Cloud Docker daemon. Real identity and RLS tests remain a Sprint 2 gate. D05, D07, and D08 remain open.
 
-## Migration 1 readiness
+## Migration 1 implementation
 
-- I1–I3 and interim D09 coexistence are approved. Hosted synthetic testing is authorized on disposable Free projects. CLI management authentication is unavailable, so Free slots and target isolation have not been verified. Author Migration 1 only after checking the disposable runtime. See [Migration 1](IDENTITY_MIGRATION_1.md#phase-1-execution-status).
-- The user supplied `lrqqronkzseghtidunhc` for `ccc181-dev-replay-01`. It differs from the original project configured in MCP. The checkout is unlinked and the Cloud session has no disposable credentials or management authentication. An HTTPS health request was blocked by the Cloud CONNECT proxy with HTTP 403 before reaching Supabase. Dashboard settings, PostgreSQL, Auth, PostgREST, catalog and migration history remain unverified. No migration was authored or applied.
+- The [independently approved PostgreSQL preflight](https://github.com/ProjectsforIIT/CCC181/actions/runs/47133914849) ran on `main` at `0f026f7`. GitHub reported success for both `cli` and `postgres` and approval by `pplayerpurple` for `supabase-disposable`. This verifies the disposable project's pinned CLI check, PostgreSQL route, verified TLS, and fresh baseline as of that run.
+- Authored the canonical [identity migration](../supabase/migrations/20261203150712_identity_profiles_and_system_roles.sql) and prepared the [manual protected apply workflow](../.github/workflows/supabase-migration-1.yml) and [synthetic authorization harness](../supabase/tests/identity_migration_1.py). Agent 1 retains canonical migration ownership. The execution workflow is for review only until separately authorized.
+- No migration was applied and no fixture account created. Real Auth/REST authorization results, generated types, and the independent second replay remain pending. I4 and I5 and Sprint 2 stay outside this migration. See the [execution gates](IDENTITY_MIGRATION_1.md#implementation-and-execution-gates).
 
 ## Sprint 1 recovery audit
 
