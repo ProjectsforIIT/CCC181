@@ -2,21 +2,56 @@
 
 import os
 from pathlib import Path
+import signal
 import subprocess
+import time
 
 from disposable_db import FILENAME, VerificationError, baseline, database, verify_installed
 
 
-def cli(executable, args, env):
+def signal_group(pid, sig):
     try:
-        result = subprocess.run(
-            [executable, *args], env=env, capture_output=True, text=True, timeout=90,
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def cli(executable, args, env, *, timeout=90):
+    try:
+        process = subprocess.Popen(
+            [executable, *args], env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            start_new_session=True,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        raise VerificationError("Supabase CLI did not complete. Inspect read-only history before retrying.") from None
-    if result.returncode:
-        raise VerificationError("Supabase CLI failed. Raw diagnostics withheld. Inspect read-only history before retrying.")
-    return result.stdout + result.stderr
+    except OSError:
+        raise VerificationError("Supabase CLI could not start. Raw diagnostics withheld.") from None
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        signal_group(process.pid, signal.SIGTERM)
+        # A native child can disregard TERM even if the wrapper exits.
+        time.sleep(1)
+        signal_group(process.pid, signal.SIGKILL)
+        try:
+            process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.stdout.close()
+            process.stderr.close()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                raise VerificationError(
+                    "Supabase CLI timed out and could not be reaped. Inspect read-only history and catalog."
+                ) from None
+        raise VerificationError(
+            "Supabase CLI timed out. Raw diagnostics withheld. Inspect read-only history and catalog."
+        ) from None
+    if process.returncode:
+        raise VerificationError(
+            f"Supabase CLI failed (exit status {process.returncode}). "
+            "Raw diagnostics withheld. Inspect read-only history and catalog."
+        )
+    return stdout + stderr
 
 
 def main():
@@ -73,4 +108,4 @@ if __name__ == "__main__":
     except VerificationError as exc:
         raise SystemExit(str(exc)) from None
     except Exception:
-        raise SystemExit("Migration runner failed. Raw diagnostics withheld. Verify history before retrying.") from None
+        raise SystemExit("Migration runner failed. Raw diagnostics withheld. Inspect read-only history and catalog.") from None

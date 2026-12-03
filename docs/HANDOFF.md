@@ -9,8 +9,8 @@
 
 1. Bring over the reviewed `work` commit from the approved private GitHub destination or import the transfer bundle into a checkout that contains `573cad2`. Keep existing laptop edits on a separate branch before switching.
 2. With Node 24 and a local Docker daemon with adequate storage, run `npm ci` from the repository root. Follow [Disposable local Supabase](SUPABASE_LOCAL.md) to start the unlinked `jh-studios-local` stack with CLI 3.5.0. Confirm that Auth, REST, and PostgreSQL point to loopback. Use only local browser-safe configuration in an ignored environment file and synthetic test data.
-3. Verify database, Auth, and REST readiness, then run lint, typecheck, unit tests, and the build. The Cloud startup stopped at Docker layer registration with `no space left on device`. No identity migrations have been authored or tested.
-4. Confirm the invite-only identity lifecycle and remaining D09 coexistence and staging decisions before authoring migrations. D05, D07, and D08 remain open. Sprint 2 backend work awaits real identity and RLS evidence. Agent 1 owns canonical migrations and Agent 3 retains integration and deployment coordination.
+3. Verify database, Auth, and REST readiness, then run lint, typecheck, unit tests, and the build. The Cloud startup stopped at Docker layer registration with `no space left on device`. See the Migration 1 section below for the separate hosted disposable verification path.
+4. D05, D07, D08, and the remaining D09 cutover and staging decisions are open. Sprint 2 backend work awaits real identity and RLS evidence. Agent 1 owns canonical migrations and Agent 3 retains integration and deployment coordination.
 
 ## Delivery and ownership alignment
 
@@ -22,6 +22,8 @@
 - The [independently approved PostgreSQL preflight](https://github.com/ProjectsforIIT/CCC181/actions/runs/47133914849) ran on `main` at `0f026f7`. GitHub reported success for both `cli` and `postgres` and approval by `pplayerpurple` for `supabase-disposable`. This verifies the disposable project's pinned CLI check, PostgreSQL route, verified TLS, and fresh baseline as of that run.
 - Authored the canonical [identity migration](../supabase/migrations/20261203150712_identity_profiles_and_system_roles.sql) and prepared the [manual protected apply workflow](../.github/workflows/supabase-migration-1.yml) and [synthetic authorization harness](../supabase/tests/identity_migration_1.py). Agent 1 retains canonical migration ownership. The execution workflow is for review only until separately authorized.
 - No migration was applied and no fixture account created. Real Auth/REST authorization results, generated types, and the independent second replay remain pending. I4 and I5 and Sprint 2 stay outside this migration. See the [execution gates](IDENTITY_MIGRATION_1.md#implementation-and-execution-gates).
+- The review follow-up preserves the canonical SQL and adds whole-process-group timeout cleanup, a read-only failure recovery procedure, and a separately approved main-only authorization workflow. Migration execution awaits Agent 3 re-review and separate apply authorization. Final security acceptance requires the two disposable API key bindings in `supabase-disposable` and a successful live authorization and integrity run. [Recovery and workflow instructions](IDENTITY_MIGRATION_1.md#implementation-and-execution-gates)
+- Offline verification passed all four runner tests, including a child that ignores TERM, plus Python syntax, workflow YAML and Bash checks, and `git diff --check`. The live Auth, PostgREST, and integrity probes remain pending.
 
 ## Sprint 1 recovery audit
 

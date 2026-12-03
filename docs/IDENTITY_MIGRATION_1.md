@@ -80,7 +80,46 @@ Supabase advertises two active Free projects, 500 MB database storage per projec
 ## Implementation and execution gates
 
 1. The [live preflight](https://github.com/ProjectsforIIT/CCC181/actions/runs/47133914849) passed both jobs and received independent approval. It checked the unlinked disposable target `lrqqronkzseghtidunhc` using verified TLS and reported a fresh baseline.
-2. Review the complete canonical migration, target guard, and [manual execution workflow](../.github/workflows/supabase-migration-1.yml). After separate approval to apply and a reviewed merge to `main`, an authorized collaborator dispatches the workflow from `main`. The designated reviewer independently approves the `supabase-disposable` deployment. It requires only the already configured disposable database URI and CA secrets, rechecks baseline before and after a dry run, and verifies the canonical version after application. If the apply step errors, inspect read-only history before any retry.
-3. After a successful authorized apply, run `python3 -B supabase/tests/identity_migration_1.py` on a trusted operator runner with PostgreSQL TCP, the two disposable database bindings, and the disposable publishable and Auth Admin API keys. The harness provisions synthetic users, uses real user tokens for authorization checks, and cleans up its fixtures. This harness is separate from migrations and is never executed by the apply workflow.
+2. Review the complete canonical migration, target guard, and [manual execution workflow](../.github/workflows/supabase-migration-1.yml). After separate approval to apply and a reviewed merge to `main`, an authorized collaborator dispatches the workflow from `main`. The designated reviewer independently approves the `supabase-disposable` deployment. The workflow uses the disposable database URI and CA secrets, rechecks the baseline before and after a dry run, and verifies the canonical version after application. A failed or timed-out run requires the recovery checks below.
+3. After a successful authorized apply, run the [protected authorization workflow](../.github/workflows/supabase-migration-1-authorization.yml) for final security acceptance on the first project. Configure `DISPOSABLE_SUPABASE_PUBLISHABLE_KEY` and `DISPOSABLE_SUPABASE_SECRET_KEY` as disposable-only GitHub environment secrets alongside `DISPOSABLE_SUPABASE_DB_URL` and `DISPOSABLE_SUPABASE_CA_CERT` in `supabase-disposable`. When authorized, select **Actions → Verify Migration 1 authorization on disposable Supabase → Run workflow → main**. A designated reviewer other than the dispatcher independently approves the deployment. The test step verifies canonical history, catalog and effective RLS/grants over PostgreSQL TLS before creating any fixture. It then checks real Auth sessions and PostgREST, runs rollback-only integrity probes with expected SQLSTATEs, and attempts cleanup of every tracked fixture. The apply and authorization workflows share the same concurrency group.
 4. Generate exposed TypeScript types only after verifying the applied schema. With the disposable-only read token, use CLI 3.5.0 with `gen types --lang typescript --schema public --remote=lrqqronkzseghtidunhc` and review the generated output before adding it to `src/types/database.ts`. Keep independent second-project replay pending until a separate fresh Free target is available and verified.
 5. Migration 2, I4/I5, D05/D07/D08, broader D09, and Sprint 2 remain outside this change.
+
+### Recovery after an apply failure or timeout
+
+The apply runner sends TERM and then KILL to the CLI process group on timeout and reaps the wrapper. An interrupted client cannot determine whether PostgreSQL committed. There is no automatic retry.
+
+1. On a trusted operator runner with the disposable database URI and CA bound securely, run the following from the reviewed checkout. The helper pins the disposable project and verifies TLS. Its history, catalog and installed-control checks use read-only transactions.
+
+   ```bash
+   cd supabase/tests
+   python3 -B - <<'PY'
+   from disposable_db import VERSION, VerificationError, baseline, database, verify_installed
+
+   fresh = {
+       "postgres_major": 17, "role_matches": True, "database_matches": True,
+       "auth_present": True, "authenticated_public_usage": True,
+       "profile_present": False, "private_schema_present": False, "public_tables": 0,
+   }
+   try:
+       with database() as (pg, _):
+           catalog, history = baseline(pg)
+           if history == [VERSION]:
+               verify_installed(pg)
+               print("Canonical version and installed controls verified.")
+           elif not history and catalog == fresh:
+               print("Fresh baseline verified. Obtain separate retry authorization.")
+           else:
+               raise VerificationError("History or catalog diverged. Stop for Agent 1 investigation.")
+   except VerificationError as exc:
+       raise SystemExit(str(exc)) from None
+   except Exception:
+       raise SystemExit("Read-only recovery check failed. Stop for Agent 1 investigation.") from None
+   PY
+   ```
+
+2. If both checks confirm successful installation, record the evidence and proceed to the separately approved authorization suite. If both confirm the unchanged baseline, record the failure and obtain separate authorization before another apply attempt. If they disagree or either is inconclusive, stop for Agent 1 investigation. Preserve the run logs and the canonical file. Any repair or history change requires separate review.
+
+### Recovery after an interrupted authorization run
+
+The harness logs a random 32-character hexadecimal run ID before creating accounts. If cleanup fails or the job stops, use that ID to find only the exact `<run-id>-<label>@example.test` addresses in disposable Auth. The fixture labels are `staff-a`, `staff-b`, `inactive`, `no-profile`, `strategist`, `admin`, and `signup` if signup unexpectedly succeeded. Verify the matched account IDs on the disposable project before cleanup. An authorized operator removes only those accounts' role grants and profiles, then the Auth accounts, and checks that no matching fixtures remain. Keep email addresses, passwords and tokens out of logs. Resolve interrupted cleanup before repeating the suite.
