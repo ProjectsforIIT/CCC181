@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 from io import StringIO
+import json
 from unittest import TestCase, mock
 from uuid import uuid4
 
@@ -10,6 +11,44 @@ from disposable_db import VerificationError
 
 
 class HarnessSafeguardsTest(TestCase):
+    def test_auth_calls_request_the_string_error_code_format(self):
+        payload = {"email": "synthetic@example.test", "password": "test-only-password"}
+        with mock.patch.object(harness.subprocess, "run") as curl:
+            curl.return_value = harness.subprocess.CompletedProcess(
+                [], 0, stdout='{"code":"signup_disabled"}\n422',
+            )
+            self.assertEqual(
+                harness.request("test-key", "POST", "/auth/v1/signup", payload),
+                (422, {"code": "signup_disabled"}),
+            )
+            config = curl.call_args.kwargs["input"]
+            self.assertIn('header = "X-Supabase-Api-Version: 2024-01-01"', config)
+            data = next(line.removeprefix("data = ") for line in config.splitlines() if line.startswith("data = "))
+            self.assertEqual(json.loads(json.loads(data)), payload)
+            self.assertNotIn(payload["password"], curl.call_args.args[0])
+
+            harness.request("test-key", "GET", "/rest/v1/profiles")
+            self.assertNotIn("X-Supabase-Api-Version", curl.call_args.kwargs["input"])
+
+    def test_auth_assertions_reject_wrong_status_or_code_and_sanitize_diagnostics(self):
+        for status, body, diagnostic in (
+            (422, {"code": 422, "error_code": "signup_disabled"}, "legacy error_code=signup_disabled"),
+            (422, {"code": "email_address_invalid"}, "code=email_address_invalid"),
+            (429, {"code": "over_request_rate_limit"}, "code=over_request_rate_limit"),
+            (200, {"code": "signup_disabled"}, "HTTP 200"),
+            (400, {"code": "private-code-value"}, "unrecognized Auth error"),
+        ):
+            with self.subTest(status=status, diagnostic=diagnostic):
+                body["message"] = "private response detail"
+                with self.assertRaisesRegex(VerificationError, diagnostic) as error:
+                    harness.expect_auth_error(status, body, 422, "signup_disabled", "public registration disabled")
+                self.assertNotIn("private", str(error.exception))
+        with redirect_stdout(StringIO()):
+            harness.expect_auth_error(422, {"code": "signup_disabled"}, 422, "signup_disabled", "signup")
+            harness.expect_auth_error(400, {"code": "invalid_credentials"}, 400, "invalid_credentials", "login")
+        with self.assertRaisesRegex(VerificationError, "code=signup_disabled"):
+            harness.expect_auth_error(400, {"code": "signup_disabled"}, 400, "invalid_credentials", "login")
+
     def test_installed_verification_blocks_fixture_provisioning(self):
         with (
             mock.patch.dict(harness.os.environ, {
