@@ -41,11 +41,11 @@ The action name is the proposed audit event name for every row, including same-s
 Automatic handoff means an accepted transition makes the task actionable for the next user in the scoped dashboard immediately and records the event. Agile US-14 allows making work available to the next assignee and requires a history entry. The draft satisfies this through the scoped queue. Display waiting/pending work distinctly from work requiring the user's action. Do not invent extra stages.
 
 ## Transaction contract
-1. Validate auth context; derive actor from authenticated identity, verify active profile and current access. Lock the target email row and read current stage/version and assignment state.
-2. Check scope, action/actor, current valid state, expected version, required current evidence and next assignee. Reject archived or unauthorized items; no arbitrary status update.
-3. If appropriate insert immutable submission, review or client decision. Use action-specific typed payload validation, record revision/check feedback, and prevent review of old submissions. Record external outcome as user assertion, not verified API result.
-4. Update stage/status/version and insert event with actor, old/new state, action, evidence identifiers and next responsible user. Commit as one transaction; rollback on failure. Validate replay identity, live authorization, action and payload fingerprint before applying the stale-version check to a new request. A matching replay returns its prior receipt without a second event. Stale new requests fail safely.
-5. Return canonical new state; UI refreshes scoped list/detail and displays confirmation. Audit entries chronological with deterministic ordering; users cannot alter them.
+1. Derive the actor from authenticated identity. Validate the action and payload shape, lock the target email row, and verify live account, scope and actor authorization against the locked record and current assignments.
+2. Look up the request ID before checking the current stage and version. A replay with the same actor, action, and fingerprint returns the original receipt only with live authorization. Reject mismatches and create no duplicate event.
+3. For a new request, reject archived records, invalid stage/action pairs, stale versions, obsolete evidence and missing prerequisites or next assignees. Insert any immutable submission, review, client decision or outcome evidence required by the action. External outcomes record a user's assertion.
+4. Update stage, status and version and insert the protected event with actor, old/new state, action, evidence identifiers and next responsible user. Commit together and roll back on failure.
+5. Return canonical state for new mutations. The UI refetches current scoped state after new mutations and replays. Order audit entries deterministically and prohibit client edits.
 
 ## Assignment and brief changes
 Managing strategist can set future duties; changes are audited, use the same lock/version contract and must not create designer/approver conflict. Restrict reassigning or editing material already submitted/approved until D08 defines safe invalidation rules. Never allow new approver to be the actual submitter even after reassignment. Missing/deactivated assignee blocks progress; strategist can resolve under approved reassignment policy. No hidden admin bypass.

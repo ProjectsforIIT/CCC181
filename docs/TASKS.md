@@ -15,7 +15,7 @@ All contribute to tests/documentation; redistribute according to actual availabi
 ## Backlog
 | ID | Sprint | Task / story IDs | Owner | Status | Exit evidence |
 |---|---|---|---|---|---|
-| T00 | 0 | Validate baseline, decisions D01–D09, stack, contracts | All | Source review complete; gate blocked | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
+| T00 | 0 | Validate baseline, decisions D01–D09, target stack, contracts | All | Source and contract review complete; approval pending | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
 | T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Backlog | Build and staging smoke |
 | T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Backlog | Login, denial, revocation tests |
 | T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Backlog | Scoped CRUD + FK tests |
@@ -30,7 +30,7 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
 
 ## Dependencies
-- Foundation (T01–T02) follows the D09 stack/repository decision and approval of the identity/permission contract. Confirm the migration owner before shared SQL work.
+- Foundation layout (T01) depends on the D09 repository decision. Auth and protected database operations (T02) depend on the identity/permission contract. Confirm the migration owner before shared SQL work. Agree on typed fixtures before UI work runs alongside backend work.
 - Core records (T03–T04) follow the foundation gate and applicable D05/D07/D08 decisions.
 - Workflow (T05–T07) follows a stable email/duty contract and applicable D04/D06–D08 decisions.
 - Supporting features (T08–T10) depend on approved scope/security contracts, plus D09 for assets, D02 for search, and D01/D03 for completed/archive behavior.
