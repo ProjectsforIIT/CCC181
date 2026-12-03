@@ -1,7 +1,7 @@
 # JH Studios — Current Handoff
 
 - Sprint 1 local foundation, 3 Dec 2026.
-- Status — The local shell, browser auth wiring, and CI configuration are implemented. The identity, authorization, and hosted staging gates remain open.
+- Status — Migration 1 is installed on the disposable project. Full live authorization, the remaining identity lifecycle, and hosted staging acceptance are pending.
 - Branch — `work`. Local Supabase setup is based on `573cad2`. Use `git rev-parse HEAD` after checkout to confirm the transfer commit.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
@@ -23,7 +23,9 @@
 - The protected apply workflow succeeded on `main` at `4db4421` against disposable project `lrqqronkzseghtidunhc`. The runner verified canonical version `20261203150712`, the installed catalog, RLS on both tables, and effective API privileges. Agent 1 retains canonical migration ownership. [Apply run 47147650141](https://github.com/ProjectsforIIT/CCC181/actions/runs/47147650141) · [Canonical SQL](../supabase/migrations/20261203150712_identity_profiles_and_system_roles.sql)
 - The first live authorization run passed the anonymous profile read, insert, update, and delete denials, then failed at the public registration assertion before reaching the remaining checks. A read-only call to the same Auth API confirmed that unversioned errors return a numeric `code` and a string `error_code`, while the harness expected a string `code`. The failed run did not record its exact response status or code. The disposable Auth settings endpoint confirmed signup was disabled during diagnosis. [Authorization run 47149033336](https://github.com/ProjectsforIIT/CCC181/actions/runs/47149033336)
 - A read-only Auth Admin roster check found zero accounts matching the failed run’s synthetic fixture ID. The installed restrictive foreign keys require those Auth records for their associated profiles and role grants.
-- The compatibility correction sends `X-Supabase-Api-Version: 2024-01-01` only on Auth requests. Signup must return HTTP 422 with `signup_disabled`, and invalid credentials must return HTTP 400 with `invalid_credentials`. Failure diagnostics include the status and only recognized error codes. Six offline tests passed. Agent 3 review and a separately authorized run of the protected authorization workflow remain pending. Generated types and a second independent replay also remain pending. [Authorization harness](../supabase/tests/identity_migration_1.py) · [Execution gates](IDENTITY_MIGRATION_1.md#implementation-and-execution-gates)
+- The Auth API compatibility correction in PR #12 passed Agent 3 review and is merged. It requires HTTP 422 with `signup_disabled` and HTTP 400 with `invalid_credentials`. The corrected live run is pending a separately authorized independent dispatcher and approval through the protected environment. [PR #12](https://github.com/ProjectsforIIT/CCC181/pull/12) · [Execution gates](IDENTITY_MIGRATION_1.md#implementation-and-execution-gates)
+- Generated the installed disposable `public` schema types using the read-only Supabase Management API. The endpoint returned HTTP 200 for `lrqqronkzseghtidunhc`. The generated output contains `public.profiles` and excludes private role and Auth schemas. Generated write shapes describe the schema. Effective grants and RLS govern client access. The second independent replay and type comparison remain pending. [Generated types](../src/types/database.ts)
+- I4 and I5 await stakeholder decisions on invitation proof and recovery, privileged MFA and revocation, Admin appointment, and last-active-Admin protection. The packet records the remaining Sprint 1 acceptance evidence and staging dependencies. [I4 and I5 decision packet](IDENTITY_LIFECYCLE_DECISIONS.md)
 
 ## Sprint 1 recovery audit
 
