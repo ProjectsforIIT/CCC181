@@ -9,7 +9,7 @@
 
 - Agent 1 Data API connectivity **PASSED** with HTTP 200 and `[]` for the anonymous `limit=0` query. `public.test_table` has zero rows and RLS is enabled without `FORCE ROW LEVEL SECURITY`. Anonymous row visibility is **NOT EMPIRICALLY VERIFIED**. The `USING (true)` SELECT policy and the extra `REFERENCES`, `TRIGGER`, and `TRUNCATE` privileges for `anon` and `authenticated` require security review. Application-table RLS, authentication enforcement, and cross-user isolation remain **PENDING**. See the [verification evidence](SPRINT_1_RECOVERY.md#agent-1-data-api-verification).
 
-- The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the proposed sole migration owner, pending confirmation. Sprint 2 backend work awaits the reviewed recovery gate and D05/D07/D08.
+- The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the team-confirmed sole canonical Supabase migration owner. Agent 3 retains integration and deployment coordination. Sprint 2 backend work awaits the reviewed recovery gate and D05/D07/D08.
 
 ## Sprint 2 workspace shell and prerequisite check
 
@@ -20,11 +20,11 @@
 
 ## Sprint 1 implementation and verification
 
-- Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. The decision register records no approvals. D09 still needs a repository placement/coexistence decision and the proposed migration owner needs confirmation. Confirm the invite-only identity and permissions contract before implementing sensitive operations. Hold Sprint 2 schema work until its contracts and Sprint 1 gate are cleared.
+- Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. The decision register records no approvals. D09 still needs a repository placement/coexistence decision. Migration ownership is confirmed separately. Confirm the invite-only identity and permissions contract before implementing sensitive operations. Hold Sprint 2 schema work until its contracts and Sprint 1 gate are cleared.
 - Rechecked the supplied `Agile.docx (1).pdf`. Pages 1–3 and 7–11 support Admin account provisioning, Admin grant/revoke of Strategist access, and valid/invalid login with a scoped dashboard. Pages 23–25 describe the original US-01/US-03 sprint and list Jude Laisac and Duke Paquit under database work. The current Sprint 1 scope includes US-02 under T02 and uses Supabase Auth and Cloudflare Pages. The source gives no decision on the new app's repository placement, Supabase migration ownership, or hosted invite/recovery setup.
 - Used the repository root for reversible local evaluation, with the documented React/Vite/TypeScript layout and no legacy app or data cutover. The shell labels all module placeholders. Its Supabase client handles password sign-in, sign-out, and session changes. Anonymous visitors are sent to sign-in and the account administration route has no controls or data. Work and staff data are unavailable until the backend authorization contract is implemented.
 - `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (8 cases), and `npm run build` passed. All 3 cases in `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e` passed against mocked Auth. They cover anonymous navigation, invalid and valid login, refresh, account-management unavailability, and logout. A synthetic Pages build scoped CSP to the expected origin, contained `index.html` without `404.html`, and omitted an unused environment marker from the bundle.
-- Pending backend evidence includes real account provisioning and sign-in, anonymous and non-admin direct API denials, live role changes and existing-token deactivation, server-side MFA, and protected operations. Shared migrations, RLS/grants, generated types, and synthetic database fixtures await approval of the identity contract and confirmation of the migration owner. The frontend tests do not satisfy those backend acceptance criteria.
+- Pending backend evidence includes real account provisioning and sign-in, anonymous and non-admin direct API denials, live role changes and existing-token deactivation, server-side MFA, and protected operations. Shared migrations, RLS/grants, generated types, and synthetic database fixtures await approval of the identity contract. The frontend tests do not satisfy those backend acceptance criteria.
 - GitHub reports `ProjectsforIIT/CCC181` as public. Confirm the private repository destination or authorize a visibility change. Require reviewed PRs and CI for the approved private repository.
 - No dedicated synthetic Supabase staging project, Cloudflare Pages project and access policy, or hosted SMTP configuration could be verified. The Cloud environment exposes no deployment secret bindings, and its connected tool catalog has no Supabase tools to verify project identity. The CLI OAuth login alone does not identify an approved staging target. Hosted invite and recovery delivery and staging smoke testing remain pending.
 - Local verification used Node 24.22.3 and Chromium 156. The Supabase CLI 3.5.0 probe exited before startup because the sandbox mounts its user configuration directory read-only. The CLI 2.76.15 bootstrap also exited unsuccessfully. `npm test` in the legacy `backend/` exits 1 because its test script is a placeholder. The Sprint 1 checks run from the repository root.
@@ -49,7 +49,7 @@
 
 ## Blockers and risks
 
-- D01–D09 remain open. Confirm workstream and migration owners, repository placement and cutover, and core schema, access and workflow contracts. The decision register lists owners and affected work.
+- D01–D09 remain open. Confirm remaining workstream ownership, repository placement and cutover, and core schema, access and workflow contracts. The decision register lists owners and affected work.
 
 ## Next steps and sprint
 
@@ -61,5 +61,5 @@
 | Sprint | Gate result | Commit/PR | Remaining blocker |
 |---|---|---|---|
 | 0 | Documentation complete; approvals pending | `df9feef` on `origin/work`; latest review uncommitted | Team confirmation and D01–D09 sign-off |
-| 1 | Local shell builds; identity and staging gates open | `7771f55` baseline; local changes | D09 placement, identity contract, migration owner, private repository and staging access |
+| 1 | Local shell builds; identity and staging gates open | `7771f55` baseline; local changes | D09 placement, identity contract, private repository and staging access |
 | 2–6 | Pending | — | See backlog dependencies |

@@ -39,7 +39,7 @@ Valid combinations are defined in WORKFLOW; terminal deployed remains stage depl
 - Archive retains evidence; no hard deletes in MVP. Limit metadata and event payloads to necessary fields; no credentials or sensitive file bodies in audit JSON.
 
 ## Migrations and access
-A single migration owner integrates schema changes and coordinates generated TypeScript types with the frontend lead. The named owner is pending confirmation in [TASKS](TASKS.md#team-ownership).
+A single migration owner integrates schema changes and coordinates generated TypeScript types with the frontend lead. Agent 1 is the team-confirmed sole canonical Supabase migration owner. Agent 3 retains integration and deployment coordination. See [TASKS](TASKS.md#team-ownership).
 
 1. Enums, profiles/system roles, safe auth bootstrap and helper functions.
 2. Brands, flows, emails, assignments, indexes and constraints.
