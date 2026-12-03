@@ -1,6 +1,11 @@
 # CCC181
 JH Studios Workflow Management System
 A web-based workflow management system for JH Studios. It currently provides secure employee login, a personal workspace dashboard, and admin-only employee account creation.
+
+## Seven-day MVP planning
+
+Sprint 0 reviewed the [development backlog](docs/TASKS.md) and [draft requirements](docs/REQUIREMENTS.md) for the proposed React/Supabase foundation. The [current handoff](docs/HANDOFF.md) tracks approval and source-verification blockers. The setup below is for the existing application.
+
 Features
 Login with JWT. Credentials are checked against PostgreSQL, and a signed JWT is stored in an `httpOnly` cookie.
 Workspace dashboard. Shows the signed-in user's name and system role.
