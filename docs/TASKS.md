@@ -7,18 +7,18 @@
 Assignments and availability remain proposed. The guide sketches four workstreams; this plan groups them into three pending confirmation.
 | Workstream | Suggested owner |
 |---|---|
-| A — Database, backend, security | Jude Laisac (coordinate with Duke on migrations) |
+| A — Database, backend, security | Agent 1 (confirmed sole canonical Supabase migration owner) |
 | B — UI, core frontend, stakeholder feedback | Fahmi Petillan |
 | C — Workflow integration, QA, repository/deployment | Duke Paquit |
-All contribute to tests/documentation; redistribute according to actual availability. Duke coordinates repository per original plan; A is the proposed migration integrator pending explicit acceptance. A owns SQL and RLS contracts, B consumes approved types and scoped reads, and C integrates workflow actions and tests against the shared email/version contract. Review each other's PRs. Daily short stand-up and demo; board: Backlog → To Do → In Progress → Review/Testing → Done. One main task in progress per person; no unreviewed merge.
+All contribute to tests/documentation; redistribute according to actual availability. Agent 3 retains repository, integration, and deployment coordination. Agent 1 alone authors and integrates canonical migrations. A owns SQL and RLS contracts, B consumes approved types and scoped reads, and C integrates workflow actions and tests against the shared email/version contract. Review each other's PRs. Daily short stand-up and demo; board: Backlog → To Do → In Progress → Review/Testing → Done. One main task in progress per person; no unreviewed merge.
 
 ## Backlog
 | ID | Sprint | Task / story IDs | Owner | Status | Exit evidence |
 |---|---|---|---|---|---|
 | T00 | 0 | Validate baseline, decisions D01–D09, target stack, contracts | All | Source and contract review complete; approval pending | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
 | T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Local shell built; hosted staging blocked | Local CI commands and Pages artifact verified. D09 placement, approved private destination and verified staging access remain open. See [handoff](HANDOFF.md). |
-| T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Browser auth wired; database and privileged operations blocked | Mocked browser auth tests pass. Confirm the Sprint 1 identity contract and migration owner. Real login, privileged-operation denials and existing-token revocation tests remain pending. See [handoff](HANDOFF.md). |
-| T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Blocked | Sprint 1 live identity and RLS gate, migration ownership, and D05 brand scope. Scoped CRUD and FK tests pending. |
+| T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Browser auth wired; database and privileged operations blocked | Mocked browser auth tests pass. Confirm the Sprint 1 identity contract. Migration ownership is confirmed. Real login, privileged-operation denials and existing-token revocation tests remain pending. See [handoff](HANDOFF.md). |
+| T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Blocked | Sprint 1 live identity and RLS gate and D05 brand scope. Scoped CRUD and FK tests pending. |
 | T04 | 2 | Brief/deadline/assignments US06–07 | A/C | Workspace shell verified, backend blocked | Mocked browser test covers the placeholder workspace. T03 plus D07 validation and D08 reassignment rules. Conflict and scoped assignment tests pending. |
 | T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Backlog | Transition and race tests |
 | T06 | 3 | Client approval, build/check/deployment US11–12/15 | A/C | Backlog | Approval gates and pending retry |
@@ -31,8 +31,8 @@ All contribute to tests/documentation; redistribute according to actual availabi
 
 ## Dependencies
 
-- Review the [Sprint 1 recovery audit](SPRINT_1_RECOVERY.md) before implementation. T02 requires a named migration owner, reproducible migrations, and real identity and authorization checks. T03–T04 remain gated by that evidence and D05/D07/D08. Keep the existing email workspace shell.
-- Foundation layout (T01) depends on the D09 repository decision. Auth and protected database operations (T02) depend on the identity/permission contract. Confirm the migration owner before shared SQL work. Agree on typed fixtures before UI work runs alongside backend work.
+- Review the [Sprint 1 recovery audit](SPRINT_1_RECOVERY.md) before implementation. T02 requires reproducible migrations and real identity and authorization checks. T03–T04 remain gated by that evidence and D05/D07/D08. Keep the existing email workspace shell.
+- Foundation layout (T01) depends on the D09 repository decision. Auth and protected database operations (T02) depend on the identity/permission contract. Route shared SQL work through Agent 1. Agree on typed fixtures before UI work runs alongside backend work.
 - Core records (T03–T04) follow the foundation gate and applicable D05/D07/D08 decisions.
 - Workflow (T05–T07) follows a stable email/duty contract and applicable D04/D06–D08 decisions.
 - Supporting features (T08–T10) depend on approved scope/security contracts, plus D09 for assets, D02 for search, and D01/D03 for completed/archive behavior.
