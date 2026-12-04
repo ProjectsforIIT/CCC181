@@ -1,7 +1,7 @@
 # JH Studios — Current Handoff
 
 - Sprint 1 local foundation, 3 Dec 2026.
-- Status — Migration 1 is accepted. I4 and I5 are approved, and Migration 2 is implemented for independent review. Live lifecycle validation, scoped dashboard evidence, and hosted staging acceptance are pending.
+- Status — Migration 1 is accepted. I4 and I5 are approved, and Migration 2 is on main through PR #19. Frontend lifecycle integration is ready for review with mocked evidence. Live lifecycle validation, scoped dashboard evidence, and hosted staging acceptance are pending.
 - Branch — `work`. Local Supabase setup is based on `573cad2`. Use `git rev-parse HEAD` after checkout to confirm the transfer commit.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
@@ -31,8 +31,11 @@
 
 ## Migration 2 identity lifecycle
 
-- I4 and operator-controlled I5 were approved on 4 December 2026. Migration 2 adds invitation generations, live AAL2 Admin checks, Strategist grant and revoke, deactivation, append-only audit evidence, and serialized last-Admin protection. Agent 1 retains canonical migration ownership. The frontend contract is ready for Agent 2 and the backend awaits Agent 3's independent security review. [Approval record](IDENTITY_LIFECYCLE_DECISIONS.md) · [Implementation and frontend contract](MIGRATION_2_IDENTITY_LIFECYCLE.md)
+- I4 and operator-controlled I5 were approved on 4 December 2026. Migration 2 adds invitation generations, live AAL2 Admin checks, Strategist grant and revoke, deactivation, append-only audit evidence, and serialized last-Admin protection. Agent 1 retains canonical migration ownership. The backend merged in PR #19 at `640c081`. [Approval record](IDENTITY_LIFECYCLE_DECISIONS.md) · [Implementation and frontend contract](MIGRATION_2_IDENTITY_LIFECYCLE.md)
 - Eight Edge request tests and the native PostgreSQL 17 suite passed. The SQL suite uses a minimal Auth catalog fixture and verifies access control, partial provisioning, cancellation, expiry, single-use acceptance, existing-session revocation, concurrent Admin removal under read-committed and repeatable-read isolation, and operator recovery. Live Supabase Auth and email integration still require a separately authorized environment. The local Migration 2 type snapshot is separate from the retained hosted Migration 1 types. [Local types](../src/types/database.lifecycle.ts)
+- Sprint 1 frontend review covers employee invitations and password setup, password recovery, the Admin directory, deactivation, Strategist grant and revocation, and TOTP setup and verification. The dashboard uses the current employee profile and system roles. Work records still use placeholders. Admin appointment stays with the operator. Browser checks revalidate on navigation, renewed sessions, focus, and while the page is open. Supabase remains the authority for access.
+- Frontend verification passed lint, typecheck, production build, all 8 unit tests, and 11 mocked Chromium integration tests. The mocks cover anonymous and non-Admin routes, profile and role changes, MFA step-up, directory pagination, invitation and account actions, and callback handling. No hosted services were used. [Browser tests](../tests/auth.spec.ts)
+- The browser consumes invitation proofs at `/auth/invite` and PKCE recovery codes at `/auth/recovery`. Recovery links must open in the browser that requested them. When a synthetic deployment is separately authorized, match the function invite redirect and the Supabase recovery redirect allowlist to the exact approved site origin and paths. Keep email delivery and live Auth acceptance open until verified.
 - Named operator and approver, identity verification and credential custody, mail provider and sender, domains and exact redirects, AC-03 scoped dashboard evidence, and restricted staging remain open. Neither hosted database was accessed or modified. Sprint 2 work remains gated. [Operational acceptance](MIGRATION_2_IDENTITY_LIFECYCLE.md#operational-acceptance-and-validation)
 
 ## Sprint 1 recovery audit
