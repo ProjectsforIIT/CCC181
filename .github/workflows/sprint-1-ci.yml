@@ -43,5 +43,7 @@ jobs:
           node-version-file: .node-version
       - name: Test isolated replay guards
         run: python3 -B -m unittest discover -s supabase/tests -p test_replay_migration_2_local.py
+      - name: Test pending invitation recovery cooldown
+        run: node --test supabase/tests/recovery_request.test.mjs
       - name: Test lifecycle SQL on a fresh PostgreSQL 17 cluster
         run: bash supabase/tests/run_lifecycle_postgres_ci.sh

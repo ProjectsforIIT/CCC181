@@ -5,9 +5,10 @@ import https from 'node:https'
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
+import { requestRecovery } from './recovery_request.mjs'
 
 const settings = JSON.parse(readFileSync(0, 'utf8'))
-const { pg, publishable, service, pgModule, deliveryKey, ca, resultsPath } = settings
+const { pg, publishable, service, pgModule, deliveryKey, ca, resultsPath, invitationCooldownMs } = settings
 const { Client } = createRequire(import.meta.url)(pgModule)
 const api = 'http://127.0.0.1:54321'
 const app = 'http://127.0.0.1:4173'
@@ -358,7 +359,7 @@ async function saveBrowserPassword(page, replacement, next, label) {
     label + ': shared browser session actually switched')
 }
 
-async function recoveryLink(address) {
+async function recoveryLink(address, label) {
   return waitUntil(async () => {
     const messages = await request(mail, '/api/v1/messages')
     const entry = messages.body?.messages?.find(message => message.To?.some(to => to.Address === address))
@@ -373,7 +374,27 @@ async function recoveryLink(address) {
       }
     }
     return null
-  }, 'local SMTP catcher delivered the exact PKCE redirect')
+  }, label + ': local SMTP catcher delivered the exact PKCE redirect')
+}
+
+async function submitRecovery(page, address, label, cooldownMs = 0) {
+  await page.goto(app + '/auth/forgot-password')
+  await page.getByLabel('Work email').fill(address)
+  const sendButton = page.getByRole('button', { name: 'Send recovery link' })
+  const recovery = await requestRecovery(async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url())
+        return url.origin === api && url.pathname === '/auth/v1/recover' && response.request().method() === 'POST'
+      }, { timeout: 18_000 }),
+      sendButton.click(),
+    ])
+    const body = response.status() === 429 ? await response.json().catch(() => null) : null
+    return { status: response.status(), code: body?.code }
+  }, { invitationCooldownMs: cooldownMs })
+  requireCheck(recovery.status === 200, label + ': Auth accepted the recovery request (HTTP ' + recovery.status + ')')
+  await page.getByRole('status').waitFor()
+  return recoveryLink(address, label)
 }
 
 async function browserCallbacks(admin) {
@@ -395,11 +416,7 @@ async function browserCallbacks(admin) {
   await login(other.address, other.secret, 'replacement still has its original password after invitation')
   await login(other.address, firstPassword, 'invitation password cannot sign in as replacement', false)
 
-  await page.goto(app + '/auth/forgot-password')
-  await page.getByLabel('Work email').fill(original.address)
-  await page.getByRole('button', { name: 'Send recovery link' }).click()
-  await page.getByRole('status').waitFor()
-  const recovery = await recoveryLink(original.address)
+  const recovery = await submitRecovery(page, original.address, 'active employee recovery')
   await page.goto(recovery)
   await page.waitForURL(app + '/auth/recovery')
   await page.getByRole('button', { name: 'Verify recovery link' }).click()
@@ -417,11 +434,7 @@ async function browserCallbacks(admin) {
   const newPage = await browser.newPage()
   await newPage.route('**/*', route => [app, api].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort())
-  await newPage.goto(app + '/auth/forgot-password')
-  await newPage.getByLabel('Work email').fill(pending.address)
-  await newPage.getByRole('button', { name: 'Send recovery link' }).click()
-  await newPage.getByRole('status').waitFor()
-  await newPage.goto(await recoveryLink(pending.address))
+  await newPage.goto(await submitRecovery(newPage, pending.address, 'pending invitation recovery', invitationCooldownMs))
   await newPage.waitForURL(app + '/auth/recovery')
   await newPage.getByRole('button', { name: 'Verify recovery link' }).click()
   const pendingPassword = password()
