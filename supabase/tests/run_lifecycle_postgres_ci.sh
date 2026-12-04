@@ -14,31 +14,43 @@ cleanup() {
       exit 1
     fi
   fi
+  sudo -n rm -rf -- "$scratch/socket"
   rm -rf -- "$scratch"
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -m 700 "$scratch/data" "$scratch/socket"
+# The runner-owned parent is mode 0700. Only the container's private Unix socket is mounted.
+mkdir -m 700 "$scratch/socket"
 
 npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund --no-package-lock pg@8.16.3
 docker pull postgres:17.12-bookworm
-docker create --name "$container" --network none --user "$(id -u):$(id -g)" \
+docker create --name "$container" --network none \
   -e POSTGRES_HOST_AUTH_METHOD=trust \
-  -v "$scratch/data:/var/lib/postgresql/data" -v "$scratch/socket:/run/jh-test" \
-  postgres:17.12-bookworm postgres -c "listen_addresses=" -c port=55429 -c unix_socket_directories=/run/jh-test >/dev/null
+  --mount "type=bind,src=$scratch/socket,dst=/var/run/postgresql" \
+  postgres:17.12-bookworm -c listen_addresses= -p 55429 >/dev/null
 started=true
 docker start "$container" >/dev/null
-# The image's initialization postmaster may listen on the socket briefly. The final server is PID 1.
+ready=false
 for _ in {1..45}; do
-  if test "$(head -n 1 "$scratch/data/postmaster.pid" 2>/dev/null || true)" = 1 &&
-    docker exec "$container" pg_isready -q -h /run/jh-test -p 55429 -U postgres -d postgres; then
+  if [[ $(docker inspect -f '{{.State.Running}}' "$container") != true ]]; then
+    break
+  fi
+  if docker exec "$container" sh -c '
+    [ "$(head -n 1 "$PGDATA/postmaster.pid")" = 1 ] &&
+    pg_isready -q -h /var/run/postgresql -p 55429 -U postgres -d postgres
+  ' 2>/dev/null; then
+    ready=true
     break
   fi
   sleep 1
 done
-docker exec "$container" pg_isready -q -h /run/jh-test -p 55429 -U postgres -d postgres
-test "$(head -n 1 "$scratch/data/postmaster.pid")" = 1
+if ! "$ready"; then
+  echo "The disposable socket-only PostgreSQL cluster did not start." >&2
+  docker logs --tail 20 "$container" >&2
+  exit 1
+fi
+test -S "$scratch/socket/.s.PGSQL.55429"
 JH_TEST_PG_SOCKET="$scratch/socket" JH_TEST_PG_PACKAGE="$scratch/node_modules/pg" \
   node --test supabase/tests/identity_lifecycle_db.test.cjs
