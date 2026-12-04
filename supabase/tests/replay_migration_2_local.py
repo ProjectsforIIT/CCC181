@@ -22,6 +22,7 @@ from replay_migration_1_local import (
 MANIFEST = Path(__file__).with_name("migration_2_acceptance_manifest.json")
 DELIVERY = "https://invite-capture:8443/deliver"
 APP = "http://127.0.0.1:4173"
+RECOVERY_COOLDOWN_SECONDS = 1
 
 
 def checked_migrations(path=MANIFEST, migrations=ROOT / "supabase/migrations"):
@@ -80,7 +81,7 @@ def prepare_config(work, project, delivery_key, ca):
     config["auth"].update({
         "site_url": APP, "additional_redirect_urls": [f"{APP}/auth/recovery"],
         "rate_limit": {"email_sent": 100, "token_verifications": 100},
-        "email": {"enabled": True, "enable_confirmations": True, "max_frequency": "1s", "otp_expiry": 90},
+        "email": {"enabled": True, "enable_confirmations": True, "max_frequency": f"{RECOVERY_COOLDOWN_SECONDS}s", "otp_expiry": 90},
         "mfa": {"totp": {"enroll_enabled": True, "verify_enabled": True}},
     })
     config["edge_runtime"] = {"enabled": True, "policy": "per_worker", "secrets": {
@@ -145,8 +146,12 @@ def replay(cli, env, work, evidence, project, expected):
     write_evidence(evidence, "history.json", {"versions": history, "digests": expected})
     if not publishable.startswith("sb_publishable_"):
         raise VerificationError("Live browser verification requires the local publishable key.")
-    inputs = json.dumps({"pg": pg, "publishable": publishable, "service": service,
-                         "deliveryKey": key, "ca": ca, "pgModule": str(evidence.parent / "jh-local-replay-cli/node_modules/pg"), "resultsPath": str(evidence / "assertions.json")})
+    inputs = json.dumps({
+        "pg": pg, "publishable": publishable, "service": service, "deliveryKey": key, "ca": ca,
+        "pgModule": str(evidence.parent / "jh-local-replay-cli/node_modules/pg"),
+        "resultsPath": str(evidence / "assertions.json"),
+        "invitationCooldownMs": RECOVERY_COOLDOWN_SECONDS * 1000,
+    })
     process = subprocess.Popen(["node", str(Path(__file__).with_name("migration_2_live_matrix.mjs"))],
                                cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, text=True, start_new_session=True)
