@@ -28,10 +28,16 @@ const staff = '10000000-0000-4000-8000-000000000003'
 const other = '10000000-0000-4000-8000-000000000004'
 const factor = '20000000-0000-4000-8000-000000000001'
 const backupFactor = '20000000-0000-4000-8000-000000000002'
+const replacementFactor = '20000000-0000-4000-8000-000000000003'
+const pendingFactor = '20000000-0000-4000-8000-000000000004'
 const session = '30000000-0000-4000-8000-000000000001'
 const lowSession = '30000000-0000-4000-8000-000000000002'
 const staffSession = '30000000-0000-4000-8000-000000000003'
 const backupSession = '30000000-0000-4000-8000-000000000004'
+const replacementSession = '30000000-0000-4000-8000-000000000005'
+const recoveredSession = '30000000-0000-4000-8000-000000000006'
+const formerFactorSession = '30000000-0000-4000-8000-000000000007'
+const factorMigration = '20261204072312_operator_approved_admin_factors.sql'
 const digest = character => character.repeat(64)
 
 async function roles(db, userId, sessionId) {
@@ -49,13 +55,27 @@ async function roles(db, userId, sessionId) {
   }
 }
 
-const operator = (db, action, user) => db.query(
-  "select identity_private.operator_admin($1, $2, 'Synthetic', 'operator-ref', 'approver-ref', 'ticket-1')",
-  [action, user],
+const operator = (db, action, user, approvedFactor = null) => db.query(
+  "select identity_private.operator_admin($1, $2, 'Synthetic', $3, 'operator-ref', 'approver-ref', 'ticket-1')",
+  [action, user, approvedFactor],
 )
 const change = (db, action, target, actor = admin, actorSession = session) => db.query(
   'select public.identity_change_account($1,$2,$3,$4) as changed', [actor, actorSession, target, action],
 )
+const list = (db, actor = admin, actorSession = session) => db.query(
+  'select public.identity_list_accounts($1,$2,null) as accounts', [actor, actorSession],
+)
+const apply = (db, file) => db.query(readFileSync(join(__dirname, '../migrations', file), 'utf8'))
+
+async function asRole(db, role, operation) {
+  await db.query('begin')
+  try {
+    await db.query('select set_config($1, $2, true)', ['role', role])
+    return await operation()
+  } finally {
+    await db.query('rollback')
+  }
+}
 
 test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin removal', async t => {
   const db = await connect()
@@ -81,26 +101,56 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
     create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
   `)
   for (const file of ['20261203150712_identity_profiles_and_system_roles.sql', '20261204022500_identity_lifecycle.sql']) {
-    await db.query(readFileSync(join(__dirname, '../migrations', file), 'utf8'))
+    await apply(db, file)
   }
   await db.query(`
     insert into auth.users values
       ($1,'admin@example.test','{}',now()),($2,'backup@example.test','{}',now()),
       ($3,'other@example.test','{}',now());
   `, [admin, backup, other])
-  await db.query("insert into auth.mfa_factors values ($1,$2,'verified'),($3,$4,'verified')",
-    [factor, admin, backupFactor, backup])
+  await db.query(`
+    insert into auth.mfa_factors values ($1,$2,'verified'),($3,$4,'verified'),($5,$2,'verified'),($6,$2,'unverified')
+  `, [factor, admin, backupFactor, backup, replacementFactor, pendingFactor])
   await db.query(`
     insert into auth.sessions values ($1,$2,$3,'aal2',null),($4,$2,null,'aal1',null),
-      ($5,$6,$7,'aal2',null)
-  `, [session, admin, factor, lowSession, backupSession, backup, backupFactor])
+      ($5,$6,$7,'aal2',null),($8,$2,$9,'aal2',null)
+  `, [session, admin, factor, lowSession, backupSession, backup, backupFactor, replacementSession, replacementFactor])
+
+  await t.test('upgrade fails closed for a previous Admin grant and does not auto-approve an Auth factor', async () => {
+    await db.query('begin')
+    try {
+      await db.query("select identity_private.operator_admin('bootstrap',$1,'Synthetic','operator','approver','pre-upgrade')",
+        [admin])
+      assert.equal((await list(db)).rows[0].accounts[0].userId, admin)
+      await apply(db, factorMigration)
+      const { rows } = await db.query('select count(*)::int as count from identity_private.approved_admin_factors')
+      assert.equal(rows[0].count, 0)
+      await db.query('savepoint unbound_admin')
+      await assert.rejects(list(db), { code: '42501' })
+      await db.query('rollback to savepoint unbound_admin')
+      await operator(db, 'recover', admin, factor)
+      const nextSession = await db.query('select count(*)::int as count from auth.sessions where user_id=$1', [admin])
+      assert.equal(nextSession.rows[0].count, 0)
+    } finally {
+      await db.query('rollback')
+    }
+  })
+  await apply(db, factorMigration)
 
   await t.test('operator bootstrap, service-only mutations, and live Admin MFA', async () => {
-    await assert.rejects(operator(db, 'bootstrap', other), { code: '42501' })
-    await assert.rejects(db.query("select identity_private.operator_admin('bootstrap',$1,'Synthetic','same','SAME','ticket')",
-      [admin]), { code: '22023' })
-    await operator(db, 'bootstrap', admin)
-    await assert.rejects(operator(db, 'bootstrap', backup), { code: '23514' })
+    await assert.rejects(operator(db, 'bootstrap', other, factor), { code: '42501' })
+    await assert.rejects(operator(db, 'bootstrap', admin, pendingFactor), { code: '42501' })
+    await assert.rejects(operator(db, 'bootstrap', admin), { code: '42501' })
+    await assert.rejects(db.query("select identity_private.operator_admin('bootstrap',$1,'Synthetic',$2,'same','SAME','ticket')",
+      [admin, factor]), { code: '22023' })
+    await operator(db, 'bootstrap', admin, factor)
+    await assert.rejects(operator(db, 'bootstrap', backup, backupFactor), { code: '23514' })
+    await assert.rejects(operator(db, 'appoint', backup, backupFactor), { code: '23514' })
+    await assert.rejects(operator(db, 'remove', admin, factor), { code: '22023' })
+    assert.equal((await list(db)).rows[0].accounts[0].userId, admin)
+    await assert.rejects(list(db, admin, replacementSession), { code: '42501' })
+    await assert.rejects(asRole(db, 'service_role',
+      () => change(db, 'grant_strategist', admin, admin, replacementSession)), { code: '42501' })
     await assert.rejects(change(db, 'grant_strategist', admin, admin, lowSession), { code: '42501' })
     await assert.rejects(change(db, 'grant_strategist', admin, backup, backupSession), { code: '42501' })
     await assert.rejects(change(db, 'deactivate', admin), { code: '23514' })
@@ -119,12 +169,25 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
     } finally {
       await db.query('rollback')
     }
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      await assert.rejects(asRole(db, role,
+        () => operator(db, 'recover', admin, replacementFactor)), { code: '42501' })
+      const { rows } = await db.query(`
+        select has_table_privilege($1, 'identity_private.approved_admin_factors',
+          'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') as table_access,
+          has_function_privilege($1, 'identity_private.operator_admin(text,uuid,text,uuid,text,text,text)',
+            'EXECUTE') as operator_access
+      `, [role])
+      assert.deepEqual(rows[0], { table_access: false, operator_access: false })
+    }
     const rls = await db.query(`
       select count(*)::int as count from pg_class where relrowsecurity and oid in (
        'identity_private.invitations'::regclass,'identity_private.identity_audit'::regclass,
-       'identity_private.admin_floor'::regclass)
+       'identity_private.admin_floor'::regclass,'identity_private.approved_admin_factors'::regclass)
     `)
-    assert.equal(rls.rows[0].count, 3)
+    assert.equal(rls.rows[0].count, 4)
+    const oldOperator = await db.query("select to_regprocedure('identity_private.operator_admin(text,uuid,text,text,text,text)') as signature")
+    assert.equal(oldOperator.rows[0].signature, null)
   })
 
   await t.test('partial provisioning, stale generations, cancellation, expiry, and one-time activation', async () => {
@@ -195,7 +258,9 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
   await t.test('independent transactions cannot both remove the last Admins', async () => {
     await db.query("insert into public.profiles values ($1,'Synthetic backup',true,now())", [backup])
     for (const repeatable of [false, true]) {
-      await operator(db, 'appoint', backup)
+      await operator(db, 'appoint', backup, backupFactor)
+      const authorized = await list(db, backup, backupSession)
+      assert.equal(authorized.rows[0].accounts.length, 3)
       const first = await connect()
       const second = await connect()
       try {
@@ -222,6 +287,9 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
           where r.role='admin' and p.active
         `)
         assert.deepEqual(current.rows, [{ user_id: admin }])
+        const approved = await db.query('select user_id, factor_id from identity_private.approved_admin_factors')
+        assert.deepEqual(approved.rows, [{ user_id: admin, factor_id: factor }])
+        await assert.rejects(list(db, backup, backupSession), { code: '42501' })
       } finally {
         await first.query('rollback')
         await second.query('rollback')
@@ -231,18 +299,40 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
     }
   })
 
-  await t.test('audited emergency recovery invalidates old Admin sessions', async () => {
-    await operator(db, 'recover', admin)
-    assert.deepEqual(await roles(db, admin, session), { roles: [], visible: [] })
-    await assert.rejects(change(db, 'grant_strategist', admin), { code: '42501' })
+  await t.test('approved recovery audits the replacement and invalidates all prior sessions', async () => {
+    await assert.rejects(operator(db, 'recover', admin, factor), { code: '23514' })
+    await assert.rejects(operator(db, 'recover', admin, backupFactor), { code: '42501' })
+    await assert.rejects(operator(db, 'recover', admin, pendingFactor), { code: '42501' })
+    await assert.rejects(operator(db, 'recover', backup, backupFactor), { code: '23514' })
+    assert.equal((await list(db)).rows[0].accounts[0].userId, admin)
+
+    await operator(db, 'recover', admin, replacementFactor)
+    for (const stale of [session, lowSession, replacementSession]) {
+      assert.deepEqual(await roles(db, admin, stale), { roles: [], visible: [] })
+      await assert.rejects(list(db, admin, stale), { code: '42501' })
+    }
+    await db.query("insert into auth.sessions values ($1,$2,$3,'aal2',null),($4,$2,$5,'aal2',null)",
+      [recoveredSession, admin, replacementFactor, formerFactorSession, factor])
+    await assert.rejects(list(db, admin, formerFactorSession), { code: '42501' })
+    const authorized = await asRole(db, 'service_role', () => list(db, admin, recoveredSession))
+    assert.equal(authorized.rows[0].accounts[0].userId, admin)
     const audit = await db.query(`
-      select actor_id, target_id, operator_ref, approver_ref, approval_ref
-      from identity_private.identity_audit order by event_id desc limit 1
+      select action, actor_id, target_id, operator_ref, approver_ref, approval_ref, approved_factor_id
+      from identity_private.identity_audit where action = 'admin_recovered' order by event_id
     `)
-    assert.deepEqual(audit.rows[0], {
-      actor_id: null, target_id: admin, operator_ref: 'operator-ref',
-      approver_ref: 'approver-ref', approval_ref: 'ticket-1',
-    })
+    assert.deepEqual(audit.rows, [{
+      action: 'admin_recovered', actor_id: null, target_id: admin, operator_ref: 'operator-ref',
+      approver_ref: 'approver-ref', approval_ref: 'ticket-1', approved_factor_id: replacementFactor,
+    }])
     await assert.rejects(db.query('delete from identity_private.identity_audit'), { code: '23514' })
+
+    // Model the provider removing the factor. The live binding is removed and audit history stays.
+    await db.query('delete from auth.sessions where id=$1', [recoveredSession])
+    await db.query('delete from auth.mfa_factors where id=$1', [replacementFactor])
+    await assert.rejects(list(db, admin, formerFactorSession), { code: '42501' })
+    const bound = await db.query('select factor_id from identity_private.approved_admin_factors')
+    assert.deepEqual(bound.rows, [])
+    const historical = await db.query("select approved_factor_id from identity_private.identity_audit where action='admin_recovered'")
+    assert.deepEqual(historical.rows, [{ approved_factor_id: replacementFactor }])
   })
 })
