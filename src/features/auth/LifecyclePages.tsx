@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../components/ui/button'
-import type { AppSupabaseClient } from '../../lib/supabase'
+import { updateCallbackPassword, type AppSupabaseClient } from '../../lib/supabase'
 import { acceptInvitation } from '../identity/api'
 import type { CapturedCallback } from './callback-link'
 
@@ -59,7 +59,7 @@ export function LifecycleCallback({ client, callback, kind }: {
 }) {
   const navigate = useNavigate()
   const [ready, setReady] = useState(callback.kind === kind)
-  const [verifiedSession, setVerifiedSession] = useState<Session>()
+  const [verifiedSession, setVerifiedSession] = useState<Pick<Session, 'access_token' | 'expires_at'> | null>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [already, setAlready] = useState(false)
@@ -75,7 +75,7 @@ export function LifecycleCallback({ client, callback, kind }: {
     try {
       if (proof.kind === 'invite') {
         const session = await acceptInvitation(client, proof.invite, proof.proof)
-        if (session) setVerifiedSession(session)
+        if (session) setVerifiedSession({ access_token: session.access_token, expires_at: session.expires_at })
         else setAlready(true)
       } else {
         let recoveryToken: string | undefined
@@ -89,7 +89,7 @@ export function LifecycleCallback({ client, callback, kind }: {
             await client.auth.signOut({ scope: 'local' })
             throw new Error('Unexpected session type')
           }
-          setVerifiedSession(data.session)
+          setVerifiedSession({ access_token: data.session.access_token, expires_at: data.session.expires_at })
         } finally {
           subscription.unsubscribe()
         }
@@ -113,14 +113,11 @@ export function LifecycleCallback({ client, callback, kind }: {
     }
     setBusy(true)
     try {
-      const { data, error: sessionError } = await client.auth.getSession()
-      if (sessionError || !verifiedSession || data.session?.access_token !== verifiedSession.access_token) {
-        setVerifiedSession(undefined)
+      if (!verifiedSession || !await updateCallbackPassword(verifiedSession, password)) {
+        setVerifiedSession(null)
         setMessage('Your verification session ended. Request a new link.')
         return
       }
-      const { error } = await client.auth.updateUser({ password })
-      if (error) throw error
       void navigate('/dashboard', { replace: true })
     } catch {
       setMessage('Password could not be saved. Check the password requirements and try again.')
@@ -147,7 +144,7 @@ export function LifecycleCallback({ client, callback, kind }: {
         </form>
       )}
       {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
-      {!ready && !busy && !verifiedSession && (kind === 'recovery' || already) &&
+      {!ready && !busy && !verifiedSession && (kind === 'recovery' || already || verifiedSession === null) &&
         <p><Link className={link} to="/auth/forgot-password">Request password recovery</Link></p>}
     </AuthCard>
   )

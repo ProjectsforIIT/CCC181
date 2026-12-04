@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type Session } from '@supabase/supabase-js'
 import type { Database } from '../types/database.lifecycle'
 import { readSupabaseConfig } from './supabase-config'
 
@@ -14,3 +14,27 @@ export function createAppSupabase() {
 }
 
 export type AppSupabaseClient = NonNullable<ReturnType<typeof createAppSupabase>>
+
+// Use the callback's bearer directly. The shared Auth client can switch accounts or refresh between SDK calls.
+export async function updateCallbackPassword(
+  session: Pick<Session, 'access_token' | 'expires_at'>,
+  password: string,
+) {
+  if (!config) throw new Error('Supabase is unavailable')
+  if (session.expires_at !== undefined && session.expires_at <= Date.now() / 1000) return false
+  const response = await fetch(new URL('/auth/v1/user', config.url), {
+    method: 'PUT',
+    headers: {
+      apikey: config.publishableKey,
+      Authorization: `Bearer ${session.access_token}`,
+      'Content-Type': 'application/json',
+      'X-Supabase-Api-Version': '2024-01-01',
+    },
+    body: JSON.stringify({ password }),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  if (response.status === 401 || response.status === 403) return false
+  if (!response.ok) throw new Error('Password update failed')
+  return true
+}
