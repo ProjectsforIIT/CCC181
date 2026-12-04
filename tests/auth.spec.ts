@@ -17,7 +17,12 @@ const invitationId = '77fc286e-1f53-40dd-ba6e-40ad78c3f6ce'
 const inviteProof = { invite: 'a'.repeat(64), proof: 'b'.repeat(64) }
 const inviteLink = `/auth/invite#${new URLSearchParams(inviteProof)}`
 
-async function mockSupabase(page: Page, options: { admin?: boolean; verified?: boolean } = {}) {
+async function mockSupabase(page: Page, options: {
+  admin?: boolean
+  verified?: boolean
+  factors?: { id: string; friendly_name?: string; status: 'verified' | 'unverified' }[]
+  approvedFactorId?: string
+} = {}) {
   const state = {
     profile: true,
     active: true,
@@ -35,6 +40,8 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
     passwordTargets: [] as string[],
     rejectCallbackPassword: false,
     mfaRequests: [] as string[],
+    challengedFactors: [] as string[],
+    verifiedFactors: [] as string[],
     denyAdmin: false,
     paginate: false,
     accountCursors: [] as (string | undefined)[],
@@ -42,12 +49,13 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
   function authUser() {
     return {
       ...user,
-      factors: state.verified ? [{ id: 'factor-id', factor_type: 'totp', status: 'verified' }] : [],
+      factors: options.factors?.map(factor => ({ ...factor, factor_type: 'totp' })) ??
+        (state.verified ? [{ id: 'factor-id', factor_type: 'totp', status: 'verified' }] : []),
     }
   }
-  function session(aal: 'aal1' | 'aal2' = 'aal1') {
+  function session(aal: 'aal1' | 'aal2' = 'aal1', factorId?: string) {
     const exp = Math.floor(Date.now() / 1000) + 3600
-    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp, aal })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp, aal, factorId })).toString('base64url')
     return {
       access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.c3ludGhldGlj`,
       expires_in: 3600,
@@ -111,17 +119,20 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
       state.mfaRequests.push('enroll')
       return route.fulfill({ status: 403, json: { error_code: 'insufficient_aal' } })
     }
-    if (pathname === '/auth/v1/factors/factor-id/challenge') {
+    const factorRequest = /^\/auth\/v1\/factors\/([^/]+)\/(challenge|verify)$/.exec(pathname)
+    if (factorRequest?.[2] === 'challenge') {
       state.mfaRequests.push('challenge')
+      state.challengedFactors.push(factorRequest[1])
       return route.fulfill({ json: { id: 'challenge-id', type: 'totp' } })
     }
-    if (pathname === '/auth/v1/factors/factor-id/verify') {
+    if (factorRequest?.[2] === 'verify') {
       state.mfaRequests.push('verify')
+      state.verifiedFactors.push(factorRequest[1])
       if (body.challenge_id !== 'challenge-id' || body.code !== '123456') {
         return route.fulfill({ status: 400, json: { error_code: 'mfa_verification_failed', msg: 'Invalid code' } })
       }
       state.verified = true
-      return route.fulfill({ json: session('aal2') })
+      return route.fulfill({ json: session('aal2', factorRequest[1]) })
     }
     if (pathname === '/rest/v1/profiles' && method === 'GET') {
       expect(searchParams.get('id')).toBe(`eq.${user.id}`)
@@ -138,9 +149,12 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
         return route.fulfill({ json: { alreadyAccepted: false, session: session() } })
       }
       const payload = request.headers().authorization?.split('.')[1]
-      const aal = payload && JSON.parse(Buffer.from(payload, 'base64url').toString()).aal
-      if (state.denyAdmin || !state.active || !state.roles.includes('admin') || aal !== 'aal2') {
+      const claims = payload && JSON.parse(Buffer.from(payload, 'base64url').toString())
+      if (state.denyAdmin || !state.active || !state.roles.includes('admin') || claims?.aal !== 'aal2') {
         return route.fulfill({ status: 403, json: { error: 'admin_aal2_required' } })
+      }
+      if (options.approvedFactorId && claims.factorId !== options.approvedFactorId) {
+        return route.fulfill({ status: 403, json: { error: 'operation_denied' } })
       }
       switch (body.action) {
         case 'list_accounts': {
@@ -283,6 +297,33 @@ test('an Admin verifies an existing factor to reach AAL2', async ({ page }) => {
   await expect(page.getByText('Synthetic coworker')).toBeVisible()
   await expect(page.getByRole('button', { name: /appoint|bootstrap/i })).toHaveCount(0)
   expect(mock.mfaRequests).toEqual(['challenge', 'verify', 'challenge', 'verify'])
+})
+
+test('an Admin can choose a verified authenticator other than the first', async ({ page }) => {
+  const mock = await mockSupabase(page, {
+    admin: true,
+    factors: [
+      { id: 'first-factor', friendly_name: 'Work authenticator', status: 'verified' },
+      { id: 'unfinished-factor', friendly_name: 'Unfinished authenticator', status: 'unverified' },
+      { id: 'second-factor', status: 'verified' },
+    ],
+    approvedFactorId: 'second-factor',
+  })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  const authenticator = page.getByRole('combobox', { name: 'Authenticator', exact: true })
+  const verify = page.getByRole('button', { name: 'Verify code' })
+  await expect(verify).toBeDisabled()
+  await expect(authenticator.getByRole('option')).toHaveText([
+    'Choose an authenticator', 'Work authenticator', 'Authenticator 2',
+  ])
+  await authenticator.selectOption({ label: 'Authenticator 2' })
+  await page.getByLabel('Authenticator code').fill('123456')
+  await verify.click()
+  await expect(page.getByText('Synthetic coworker')).toBeVisible()
+  expect(mock.mfaRequests).toEqual(['challenge', 'verify'])
+  expect(mock.challengedFactors).toEqual(['second-factor'])
+  expect(mock.verifiedFactors).toEqual(['second-factor'])
 })
 
 test('AAL2 Admin can invite, resend, cancel, change Strategist roles and deactivate', async ({ page }) => {
