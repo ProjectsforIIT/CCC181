@@ -1,7 +1,7 @@
 # JH Studios — Current Handoff
 
 - Sprint 1 local foundation, 3 Dec 2026.
-- Status — Migration 1 is accepted. I4 and I5 are approved, and Migration 2 is on main through PR #19. Frontend lifecycle integration merged through PR #20. Its security corrections are ready for review with mocked evidence. Live lifecycle validation, scoped dashboard evidence, and hosted staging acceptance are pending.
+- Status — Migration 1 is accepted. Migration 2, frontend lifecycle integration, and the identity security corrections through PR #23 are on main. PR #24 prepares isolated verification. Live lifecycle validation, scoped dashboard evidence, and hosted staging acceptance are pending.
 - Branch — `work`. Local Supabase setup is based on `573cad2`. Use `git rev-parse HEAD` after checkout to confirm the transfer commit.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
