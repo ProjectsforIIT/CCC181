@@ -12,11 +12,17 @@ const user = {
   created_at: '2026-01-01T00:00:00Z',
 }
 const coworkerId = 'f6c98144-0b4c-4097-a4bf-7cbeaa8df9c1'
+const replacement = { ...user, id: coworkerId, email: 'replacement@example.test' }
 const invitationId = '77fc286e-1f53-40dd-ba6e-40ad78c3f6ce'
 const inviteProof = { invite: 'a'.repeat(64), proof: 'b'.repeat(64) }
 const inviteLink = `/auth/invite#${new URLSearchParams(inviteProof)}`
 
-async function mockSupabase(page: Page, options: { admin?: boolean; verified?: boolean } = {}) {
+async function mockSupabase(page: Page, options: {
+  admin?: boolean
+  verified?: boolean
+  factors?: { id: string; friendly_name?: string; status: 'verified' | 'unverified' }[]
+  approvedFactorId?: string
+} = {}) {
   const state = {
     profile: true,
     active: true,
@@ -30,6 +36,12 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
     redirect: '',
     challenge: '',
     passwordSaved: '',
+    replacementPassword: 'replacement-unchanged',
+    passwordTargets: [] as string[],
+    rejectCallbackPassword: false,
+    mfaRequests: [] as string[],
+    challengedFactors: [] as string[],
+    verifiedFactors: [] as string[],
     denyAdmin: false,
     paginate: false,
     accountCursors: [] as (string | undefined)[],
@@ -37,12 +49,13 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
   function authUser() {
     return {
       ...user,
-      factors: state.verified ? [{ id: 'factor-id', factor_type: 'totp', status: 'verified' }] : [],
+      factors: options.factors?.map(factor => ({ ...factor, factor_type: 'totp' })) ??
+        (state.verified ? [{ id: 'factor-id', factor_type: 'totp', status: 'verified' }] : []),
     }
   }
-  function session(aal: 'aal1' | 'aal2' = 'aal1') {
+  function session(aal: 'aal1' | 'aal2' = 'aal1', factorId?: string) {
     const exp = Math.floor(Date.now() / 1000) + 3600
-    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp, aal })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp, aal, factorId })).toString('base64url')
     return {
       access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.c3ludGhldGlj`,
       expires_in: 3600,
@@ -84,6 +97,16 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
     if (pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (pathname === '/auth/v1/user' && method === 'GET') return route.fulfill({ json: authUser() })
     if (pathname === '/auth/v1/user' && method === 'PUT') {
+      const payload = request.headers().authorization?.split('.')[1]
+      const id = payload ? JSON.parse(Buffer.from(payload, 'base64url').toString()).sub : null
+      state.passwordTargets.push(id)
+      if (id === replacement.id) {
+        state.replacementPassword = body.password
+        return route.fulfill({ json: replacement })
+      }
+      if (id !== user.id || state.rejectCallbackPassword) {
+        return route.fulfill({ status: 403, json: { code: 'session_not_found' } })
+      }
       state.passwordSaved = body.password
       return route.fulfill({ json: authUser() })
     }
@@ -93,19 +116,23 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
       return route.fulfill({ json: {} })
     }
     if (pathname === '/auth/v1/factors' && method === 'POST') {
-      expect(body.factor_type).toBe('totp')
-      state.calls.push('enroll')
-      return route.fulfill({ json: { id: 'factor-id', type: 'totp', totp: { secret: 'TESTSETUPKEY', qr_code: '' } } })
+      state.mfaRequests.push('enroll')
+      return route.fulfill({ status: 403, json: { error_code: 'insufficient_aal' } })
     }
-    if (pathname === '/auth/v1/factors/factor-id/challenge') {
+    const factorRequest = /^\/auth\/v1\/factors\/([^/]+)\/(challenge|verify)$/.exec(pathname)
+    if (factorRequest?.[2] === 'challenge') {
+      state.mfaRequests.push('challenge')
+      state.challengedFactors.push(factorRequest[1])
       return route.fulfill({ json: { id: 'challenge-id', type: 'totp' } })
     }
-    if (pathname === '/auth/v1/factors/factor-id/verify') {
+    if (factorRequest?.[2] === 'verify') {
+      state.mfaRequests.push('verify')
+      state.verifiedFactors.push(factorRequest[1])
       if (body.challenge_id !== 'challenge-id' || body.code !== '123456') {
         return route.fulfill({ status: 400, json: { error_code: 'mfa_verification_failed', msg: 'Invalid code' } })
       }
       state.verified = true
-      return route.fulfill({ json: session('aal2') })
+      return route.fulfill({ json: session('aal2', factorRequest[1]) })
     }
     if (pathname === '/rest/v1/profiles' && method === 'GET') {
       expect(searchParams.get('id')).toBe(`eq.${user.id}`)
@@ -122,9 +149,12 @@ async function mockSupabase(page: Page, options: { admin?: boolean; verified?: b
         return route.fulfill({ json: { alreadyAccepted: false, session: session() } })
       }
       const payload = request.headers().authorization?.split('.')[1]
-      const aal = payload && JSON.parse(Buffer.from(payload, 'base64url').toString()).aal
-      if (state.denyAdmin || !state.active || !state.roles.includes('admin') || aal !== 'aal2') {
+      const claims = payload && JSON.parse(Buffer.from(payload, 'base64url').toString())
+      if (state.denyAdmin || !state.active || !state.roles.includes('admin') || claims?.aal !== 'aal2') {
         return route.fulfill({ status: 403, json: { error: 'admin_aal2_required' } })
+      }
+      if (options.approvedFactorId && claims.factorId !== options.approvedFactorId) {
+        return route.fulfill({ status: 403, json: { error: 'operation_denied' } })
       }
       switch (body.action) {
         case 'list_accounts': {
@@ -240,15 +270,24 @@ test('Strategist access disappears when a live check observes revocation', async
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
 })
 
-test('admin must enroll and reach AAL2 before using the directory', async ({ page }) => {
+test('an Admin without a verified authenticator must contact the authorized operator', async ({ page }) => {
   const mock = await mockSupabase(page, { admin: true })
   await login(page)
   await page.getByRole('link', { name: 'Accounts', exact: true }).click()
   await expect(page).toHaveURL('/admin/mfa')
-  await expect(page.getByRole('button', { name: 'Set up authenticator' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Contact your authorized operator for MFA recovery.')
+  await expect(page.getByRole('button', { name: /set up|verify code/i })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Employee accounts' })).toHaveCount(0)
+  expect(mock.mfaRequests).toEqual([])
   expect(mock.calls).toEqual([])
-  await page.getByRole('button', { name: 'Set up authenticator' }).click()
-  await expect(page.getByText('TESTSETUPKEY')).toBeVisible()
+})
+
+test('an Admin verifies an existing factor to reach AAL2', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await expect(page).toHaveURL('/admin/mfa')
+  expect(mock.calls).toEqual([])
   await page.getByLabel('Authenticator code').fill('000000')
   await page.getByRole('button', { name: 'Verify code' }).click()
   await expect(page.getByRole('alert')).toContainText('Verification failed')
@@ -257,6 +296,34 @@ test('admin must enroll and reach AAL2 before using the directory', async ({ pag
   await expect(page.getByRole('heading', { name: 'Employee accounts' })).toBeVisible()
   await expect(page.getByText('Synthetic coworker')).toBeVisible()
   await expect(page.getByRole('button', { name: /appoint|bootstrap/i })).toHaveCount(0)
+  expect(mock.mfaRequests).toEqual(['challenge', 'verify', 'challenge', 'verify'])
+})
+
+test('an Admin can choose a verified authenticator other than the first', async ({ page }) => {
+  const mock = await mockSupabase(page, {
+    admin: true,
+    factors: [
+      { id: 'first-factor', friendly_name: 'Work authenticator', status: 'verified' },
+      { id: 'unfinished-factor', friendly_name: 'Unfinished authenticator', status: 'unverified' },
+      { id: 'second-factor', status: 'verified' },
+    ],
+    approvedFactorId: 'second-factor',
+  })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  const authenticator = page.getByRole('combobox', { name: 'Authenticator', exact: true })
+  const verify = page.getByRole('button', { name: 'Verify code' })
+  await expect(verify).toBeDisabled()
+  await expect(authenticator.getByRole('option')).toHaveText([
+    'Choose an authenticator', 'Work authenticator', 'Authenticator 2',
+  ])
+  await authenticator.selectOption({ label: 'Authenticator 2' })
+  await page.getByLabel('Authenticator code').fill('123456')
+  await verify.click()
+  await expect(page.getByText('Synthetic coworker')).toBeVisible()
+  expect(mock.mfaRequests).toEqual(['challenge', 'verify'])
+  expect(mock.challengedFactors).toEqual(['second-factor'])
+  expect(mock.verifiedFactors).toEqual(['second-factor'])
 })
 
 test('AAL2 Admin can invite, resend, cancel, change Strategist roles and deactivate', async ({ page }) => {
@@ -321,9 +388,7 @@ test('invitation secrets are scrubbed and one explicit acceptance permits passwo
   await expect(page.getByLabel('New password')).toHaveCount(0)
 })
 
-test('password recovery scrubs the PKCE callback and cannot activate an employee', async ({ page }) => {
-  const mock = await mockSupabase(page)
-  mock.active = false
+async function openRecoveryCallback(page: Page, mock: Awaited<ReturnType<typeof mockSupabase>>) {
   await page.goto('/login')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
@@ -340,9 +405,93 @@ test('password recovery scrubs the PKCE callback and cannot activate an employee
   await expect(page).toHaveURL('/auth/recovery')
   await expect(page.getByLabel('New password')).toHaveCount(0)
   await page.getByRole('button', { name: 'Verify recovery link' }).click()
+}
+
+test('password recovery scrubs the PKCE callback and cannot activate an employee', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.active = false
+  await openRecoveryCallback(page, mock)
   await setPassword(page)
   await expect(page.getByRole('heading', { name: 'Account access unavailable' })).toBeVisible()
   expect(mock.passwordSaved).toBe(password)
+})
+
+async function switchSharedSessionDuringPasswordSave(page: Page) {
+  await page.evaluate(nextUser => {
+    const key = Object.keys(localStorage).find(name => /^sb-.+-auth-token$/.test(name))
+    if (!key) throw new Error('Expected a shared Auth session')
+    const sessionKey = key
+    const read = Storage.prototype.getItem
+    const send = window.fetch
+    const previous = JSON.parse(localStorage.getItem(key) ?? '{}')
+    const payload = btoa(JSON.stringify({ sub: nextUser.id, exp: previous.expires_at, aal: 'aal1' }))
+      .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    const next = {
+      ...previous, user: nextUser, access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.c3ludGhldGlj`,
+      refresh_token: 'synthetic-replacement-refresh-token',
+    }
+    let armed = false
+    function replaceSession() {
+      if (!armed) return
+      armed = false
+      localStorage.setItem(sessionKey, JSON.stringify(next))
+    }
+
+    document.addEventListener('submit', () => { armed = true }, { capture: true, once: true })
+    // The old implementation reads the callback session, then reads storage again during updateUser.
+    Storage.prototype.getItem = function (name) {
+      const value = read.call(this, name)
+      if (this === localStorage && name === key) replaceSession()
+      return value
+    }
+    // A direct password PUT has no storage read. Switch at the transport boundary in that case.
+    window.fetch = (input, init) => {
+      if (init?.method === 'PUT' && new URL(String(input)).pathname === '/auth/v1/user') replaceSession()
+      return send(input, init)
+    }
+  }, replacement)
+
+  await setPassword(page)
+  await expect(page).toHaveURL('/dashboard')
+  expect(await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => /^sb-.+-auth-token$/.test(name))
+    return key && JSON.parse(localStorage.getItem(key) ?? '{}').user?.id
+  })).toBe(replacement.id)
+}
+
+test('invitation password setup uses the verified bearer when the shared session switches', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await page.goto(inviteLink)
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await expect(page.getByLabel('New password')).toBeVisible()
+  await switchSharedSessionDuringPasswordSave(page)
+  expect(mock.passwordTargets).toEqual([user.id])
+  expect(mock.passwordSaved).toBe(password)
+  expect(mock.replacementPassword).toBe('replacement-unchanged')
+})
+
+test('PKCE recovery uses the verified bearer when the shared session switches', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await openRecoveryCallback(page, mock)
+  await expect(page.getByLabel('New password')).toBeVisible()
+  await switchSharedSessionDuringPasswordSave(page)
+  expect(mock.passwordTargets).toEqual([user.id])
+  expect(mock.passwordSaved).toBe(password)
+  expect(mock.replacementPassword).toBe('replacement-unchanged')
+})
+
+test('a rejected callback session cannot be used for password setup', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.rejectCallbackPassword = true
+  await page.goto(inviteLink)
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await setPassword(page)
+  await expect(page.getByRole('alert')).toHaveText('Your verification session ended. Request a new link.')
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Request password recovery' })).toBeVisible()
+  expect(mock.passwordTargets).toEqual([user.id])
+  expect(mock.passwordSaved).toBe('')
+  expect(mock.replacementPassword).toBe('replacement-unchanged')
 })
 
 test('an invalid callback cannot change the password of a signed-in employee', async ({ page }) => {

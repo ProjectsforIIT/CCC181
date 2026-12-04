@@ -3,10 +3,9 @@ import { Link, Navigate } from 'react-router'
 import { Button } from '../../components/ui/button'
 import type { AppSupabaseClient } from '../../lib/supabase'
 
-type Factor = { id: string; secret?: string }
-
 export function AdminMfa({ client, aal2 }: { client: AppSupabaseClient; aal2: boolean }) {
-  const [factor, setFactor] = useState<Factor | null>()
+  const [factors, setFactors] = useState<{ id: string; friendly_name?: string }[]>()
+  const [selectedFactorId, setSelectedFactorId] = useState('')
   const [listError, setListError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -18,34 +17,22 @@ export function AdminMfa({ client, aal2 }: { client: AppSupabaseClient; aal2: bo
     void client.auth.mfa.listFactors().then(({ data, error }) => {
       if (!current) return
       if (error) setListError(true)
-      else setFactor(data.totp[0] ?? null)
+      else setFactors(data.totp)
     }).catch(() => { if (current) setListError(true) })
     return () => { current = false }
   }, [aal2, attempt, client])
 
-  async function enroll() {
-    setBusy(true)
-    setError('')
-    try {
-      const result = await client.auth.mfa.enroll({ factorType: 'totp' })
-      if (result.error) throw result.error
-      setFactor({ id: result.data.id, secret: result.data.totp.secret })
-    } catch {
-      setError('Enrollment is unavailable. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const factorId = factors?.length === 1 ? factors[0].id : selectedFactorId
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!factor) return
+    if (!factorId) return
     const form = event.currentTarget
     const code = String(new FormData(form).get('code')).trim()
     setBusy(true)
     setError('')
     try {
-      const result = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code })
+      const result = await client.auth.mfa.challengeAndVerify({ factorId, code })
       if (result.error) throw result.error
     } catch {
       form.reset()
@@ -64,21 +51,30 @@ export function AdminMfa({ client, aal2 }: { client: AppSupabaseClient; aal2: bo
         <p role="alert">Authenticator setup could not be loaded.</p>
         <Button onClick={() => { setListError(false); setAttempt(value => value + 1) }}>Try again</Button>
       </>}
-      {!listError && factor === undefined && <p role="status">Checking your authenticators…</p>}
-      {factor === null && <Button disabled={busy} onClick={() => void enroll()}>Set up authenticator</Button>}
-      {factor?.secret && (
-        <div className="space-y-2 rounded-lg border border-line bg-white p-4">
-          <p>Add a time-based account named JH Studios in your authenticator, then enter this setup key there.</p>
-          <p className="break-all font-mono" aria-label="Authenticator setup key">{factor.secret}</p>
-        </div>
+      {!listError && !factors && <p role="status">Checking your authenticators…</p>}
+      {factors?.length === 0 && (
+        <p role="alert">No verified authenticator is available. Contact your authorized operator for MFA recovery.</p>
       )}
-      {factor && (
+      {!!factors?.length && (
         <form className="space-y-4" onSubmit={verify}>
+          {factors.length > 1 && (
+            <label className="block text-sm font-semibold">Authenticator
+              <select className="mt-1 block rounded-md border border-line p-2.5" value={selectedFactorId}
+                onChange={event => setSelectedFactorId(event.target.value)} disabled={busy} required>
+                <option value="">Choose an authenticator</option>
+                {factors.map((factor, index) => (
+                  <option key={factor.id} value={factor.id}>
+                    {factor.friendly_name?.trim() || `Authenticator ${index + 1}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="block text-sm font-semibold">Authenticator code
             <input className="mt-1 block rounded-md border border-line p-2.5" name="code" autoComplete="one-time-code"
               type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
           </label>
-          <Button type="submit" disabled={busy}>Verify code</Button>
+          <Button type="submit" disabled={busy || !factorId}>Verify code</Button>
         </form>
       )}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
