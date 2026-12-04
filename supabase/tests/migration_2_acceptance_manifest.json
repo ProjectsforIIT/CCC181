@@ -1,0 +1,8 @@
+{
+  "migrations": {
+    "20261203150712_identity_profiles_and_system_roles.sql": "b639422329661c197199aafe6f9c81cf8da9b2e988dc4a54b881f1be78479c1e",
+    "20261204022500_identity_lifecycle.sql": "0ccc3fcafd5b0c930debc14c750f5c7e444811cd3e21a8ecc26124bee267b764",
+    "20261204072312_operator_approved_admin_factors.sql": "1a069978cb4758b5c25e560a3073c54b9d3a622c1c477e89c78a54f9c6d7670b"
+  },
+  "operator_factor_correction": "20261204072312_operator_approved_admin_factors.sql"
+}

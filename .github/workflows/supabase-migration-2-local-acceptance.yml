@@ -1,0 +1,38 @@
+name: Verify Migration 2 on a temporary local Supabase stack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-acceptance:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Check reviewed migration manifest
+        run: python3 -B supabase/tests/replay_migration_2_local.py --check-manifest
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/migration-2-browsers
+      - name: Install pinned Supabase CLI
+        run: npm install --prefix "$RUNNER_TEMP/jh-local-replay-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0 pg@8.16.3
+      - name: Verify fresh replay and identity lifecycle
+        run: python3 -B supabase/tests/replay_migration_2_local.py
+      - name: Retain sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: migration-2-local-evidence
+          path: ${{ runner.temp }}/migration-2-local-evidence/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -30,3 +30,18 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  lifecycle-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Test isolated replay guards
+        run: python3 -B -m unittest discover -s supabase/tests -p test_replay_migration_2_local.py
+      - name: Test lifecycle SQL on a fresh PostgreSQL 17 cluster
+        run: bash supabase/tests/run_lifecycle_postgres_ci.sh
