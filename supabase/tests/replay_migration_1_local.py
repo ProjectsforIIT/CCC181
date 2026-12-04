@@ -195,8 +195,9 @@ def replay(cli, env, work, evidence, project, compiler):
     (work_supabase / "config.jsonc").write_text(json.dumps(config))
     canonical = source / "migrations" / FILENAME
     migration = canonical.read_bytes()
-    if sorted(p.name for p in canonical.parent.iterdir()) != [FILENAME] or sha256(migration).hexdigest() != MIGRATION_SHA256:
-        raise VerificationError("Canonical migration set or checksum changed.")
+    # Only the reviewed Migration 1 is copied into the isolated workdir.
+    if sha256(migration).hexdigest() != MIGRATION_SHA256:
+        raise VerificationError("Canonical Migration 1 checksum changed.")
 
     network = f"supabase_network_{project}"
     command(["docker", "network", "create", "--driver", "bridge",

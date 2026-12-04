@@ -23,6 +23,10 @@ jobs:
       - run: npm test
       - name: Test Migration 1 generated-type comparator
         run: node --test supabase/tests/compare_migration_1_types.test.cjs
+      - name: Test identity lifecycle request handling
+        run: |
+          node node_modules/typescript/bin/tsc -p supabase/functions/identity-lifecycle
+          node --test supabase/functions/identity-lifecycle/handler.test.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
