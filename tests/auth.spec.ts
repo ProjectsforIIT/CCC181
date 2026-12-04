@@ -273,7 +273,7 @@ test('AAL2 Admin can invite, resend, cancel, change Strategist roles and deactiv
   page.on('dialog', dialog => void dialog.accept())
   await page.getByRole('button', { name: 'Resend invitation to new@example.test' }).click()
   await page.getByRole('button', { name: 'Cancel invitation to new@example.test' }).click()
-  await expect(page.getByText('Cancelled')).toBeVisible()
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Grant Strategist for Synthetic coworker' }).click()
   await page.getByRole('button', { name: 'Revoke Strategist for Synthetic coworker' }).click()
   await page.getByRole('button', { name: 'Deactivate Synthetic coworker' }).click()
@@ -326,6 +326,7 @@ test('password recovery scrubs the PKCE callback and cannot activate an employee
   mock.active = false
   await page.goto('/login')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
   await page.getByLabel('Work email').fill(email)
   await page.getByRole('button', { name: 'Send recovery link' }).click()
   await expect(page.getByRole('status')).toContainText('If the account is eligible')
