@@ -1,19 +1,18 @@
-import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import type { Session } from '@supabase/supabase-js'
+import { useEffect, type ReactNode, useState } from 'react'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Workspace } from '../components/layout/Workspace'
+import { Button } from '../components/ui/button'
+import type { CapturedCallback } from '../features/auth/callback-link'
+import { ForgotPassword, LifecycleCallback } from '../features/auth/LifecyclePages'
 import { Login } from '../features/auth/Login'
 import { EmailWorkspace } from '../features/emails/EmailWorkspace'
-import { supabase } from '../lib/supabase'
+import { AccountManagement } from '../features/identity/AccountManagement'
+import { AdminMfa } from '../features/identity/AdminMfa'
+import { useLiveIdentity } from '../features/identity/use-live-identity'
+import type { AppSupabaseClient } from '../lib/supabase'
 
-const dashboardModules = [
-  { title: 'Accounts and access', description: 'Staff invitations, system roles, and account deactivation.' },
-  { title: 'Work and assignments', description: 'Brands, flows, emails, briefs, and per-email assignments.' },
-  { title: 'Workflow and handoffs', description: 'Submissions, approvals, and next actions.' },
-  { title: 'Files and history', description: 'Attachments, scoped search, and archived work.' },
-]
-
-function Placeholder({ title, children }: { title: string; children: string }) {
+function Placeholder({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-lg border border-line bg-white p-5">
       <h2 className="text-lg font-semibold">{title}</h2>
@@ -23,56 +22,70 @@ function Placeholder({ title, children }: { title: string; children: string }) {
   )
 }
 
-function Dashboard() {
+function AccessDenied() {
   return (
-    <>
-      <h1 className="mb-5 text-2xl font-semibold">Dashboard</h1>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {dashboardModules.map(({ title, description }) => (
-          <Placeholder key={title} title={title}>{description}</Placeholder>
-        ))}
-      </div>
-    </>
+    <section className="space-y-3">
+      <h1 className="text-2xl font-semibold">Access denied</h1>
+      <p>You do not have access to this area.</p>
+      <Link className="text-accent underline" to="/dashboard">Back to dashboard</Link>
+    </section>
   )
 }
 
-function Area({ title, description }: { title: string; description: string }) {
-  return (
-    <>
-      <h1 className="mb-5 text-2xl font-semibold">{title}</h1>
-      <Placeholder title="Workspace">{description}</Placeholder>
-    </>
-  )
-}
-
-function ConfiguredApp({ client }: { client: SupabaseClient }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined)
-
-  useEffect(() => {
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, current) => setSession(current))
-    return () => subscription.unsubscribe()
-  }, [client])
-
-  if (session === undefined) return <main className="p-5" role="status">Checking session…</main>
-  if (!session) {
+function ProtectedWorkspace({ client, session }: { client: AppSupabaseClient; session: Session }) {
+  const { pathname } = useLocation()
+  const { result, refresh } = useLiveIdentity(client, session, pathname)
+  if (result.status !== 'active') {
     return (
-      <Routes>
-        <Route path="/login" element={<Login client={client} />} />
-        <Route path="*" element={<Navigate replace to="/login" />} />
-      </Routes>
+      <Workspace client={client}>
+        {result.status === 'loading' ? <p role="status">Checking account access…</p> : (
+          <section className="space-y-3">
+            <h1 className="text-2xl font-semibold">{result.status === 'denied' ? 'Account access unavailable' : 'Account check unavailable'}</h1>
+            <p role="alert">{result.status === 'denied'
+              ? 'An active employee profile and current session are required. Contact your administrator if you need help.'
+              : 'Account access could not be verified. Try again.'}</p>
+            <Button variant="outline" onClick={refresh}>Check access again</Button>
+          </section>
+        )}
+      </Workspace>
     )
   }
 
+  const { displayName, roles, aal2 } = result.identity
+  const admin = roles.includes('admin')
+  const strategist = roles.includes('strategist')
+  const links = [{ to: '/dashboard', label: 'Dashboard' }]
+  if (strategist) links.push({ to: '/brands', label: 'Brands' })
+  if (admin) links.push({ to: '/admin/users', label: 'Accounts' })
   return (
-    <Workspace client={client}>
+    <Workspace client={client} links={links}>
       <Routes>
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/brands" element={<Area title="Brands" description="Brand and flow records will appear here." />} />
-        <Route path="/brands/:id" element={<Area title="Brand" description="Approved brand details will appear here." />} />
-        <Route path="/flows/:id" element={<Area title="Email flow" description="Approved flow details will appear here." />} />
+        <Route path="/dashboard" element={
+          <>
+            <h1 className="text-2xl font-semibold">Dashboard</h1>
+            <p className="mt-2 font-medium">{displayName}</p>
+            <p className="mt-1 text-sm text-muted">{[admin && 'Administrator', strategist && 'Strategist'].filter(Boolean).join(' · ') || 'Employee'}</p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <Placeholder title="Assigned work">Your assigned work will appear here.</Placeholder>
+              {strategist && <Placeholder title="Strategy workspace"><Link to="/brands" className="text-accent underline">Open brands</Link></Placeholder>}
+              {admin && (
+                <section className="rounded-lg border border-line bg-white p-5">
+                  <h2 className="text-lg font-semibold">Accounts and access</h2>
+                  <Link className="mt-2 inline-block text-accent underline" to="/admin/users">Manage employee accounts</Link>
+                </section>
+              )}
+            </div>
+          </>
+        } />
+        <Route path="/brands" element={strategist ? <Placeholder title="Brands">Brand and flow records will appear here.</Placeholder> : <AccessDenied />} />
+        <Route path="/brands/:id" element={strategist ? <Placeholder title="Brand">Approved brand details will appear here.</Placeholder> : <AccessDenied />} />
+        <Route path="/flows/:id" element={strategist ? <Placeholder title="Email flow">Approved flow details will appear here.</Placeholder> : <AccessDenied />} />
         <Route path="/emails/:id" element={<EmailWorkspace />} />
-        <Route path="/archive" element={<Area title="Archive" description="Scoped completed work will appear here." />} />
-        <Route path="/admin/users" element={<Area title="Account management unavailable" description="Account administration requires backend authorization." />} />
+        <Route path="/archive" element={<AccessDenied />} />
+        <Route path="/admin/users" element={!admin ? <AccessDenied /> : aal2
+          ? <AccountManagement client={client} token={session.access_token} onAccessDenied={refresh} />
+          : <Navigate replace to="/admin/mfa" />} />
+        <Route path="/admin/mfa" element={admin ? <AdminMfa client={client} aal2={aal2} /> : <AccessDenied />} />
         <Route path="/" element={<Navigate replace to="/dashboard" />} />
         <Route path="/login" element={<Navigate replace to="/dashboard" />} />
         <Route path="*" element={<h1 className="text-2xl font-semibold">Page not found</h1>} />
@@ -81,8 +94,30 @@ function ConfiguredApp({ client }: { client: SupabaseClient }) {
   )
 }
 
-export function App() {
-  if (supabase) return <ConfiguredApp client={supabase} />
+function ConfiguredApp({ client, callback }: { client: AppSupabaseClient; callback: CapturedCallback }) {
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  useEffect(() => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, current) => setSession(current))
+    return () => subscription.unsubscribe()
+  }, [client])
+
+  return (
+    <Routes>
+      <Route path="/auth/invite" element={<LifecycleCallback key="invite" client={client} callback={callback} kind="invite" />} />
+      <Route path="/auth/recovery" element={<LifecycleCallback key="recovery" client={client} callback={callback} kind="recovery" />} />
+      <Route path="/auth/forgot-password" element={<ForgotPassword client={client} />} />
+      <Route path="*" element={session === undefined ? <main className="p-5" role="status">Checking session…</main>
+        : session ? <ProtectedWorkspace client={client} session={session} />
+          : <Routes>
+            <Route path="/login" element={<Login client={client} />} />
+            <Route path="*" element={<Navigate replace to="/login" />} />
+          </Routes>} />
+    </Routes>
+  )
+}
+
+export function App({ callback, client }: { callback: CapturedCallback; client: AppSupabaseClient | null }) {
+  if (client) return <ConfiguredApp client={client} callback={callback} />
   return (
     <Routes>
       <Route path="/login" element={<Login client={null} />} />

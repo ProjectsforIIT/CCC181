@@ -1,16 +1,14 @@
 import type { ReactNode } from 'react'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { AppSupabaseClient } from '../../lib/supabase'
 import { useState } from 'react'
 import { NavLink } from 'react-router'
 import { Button } from '../ui/button'
 
-const links = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/brands', label: 'Brands' },
-  { to: '/archive', label: 'Archive' },
-]
+type WorkspaceLink = { to: string; label: string }
 
-export function Workspace({ client, children }: { client: SupabaseClient; children: ReactNode }) {
+export function Workspace({ client, links = [], children }: {
+  client: AppSupabaseClient; links?: WorkspaceLink[]; children: ReactNode
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 

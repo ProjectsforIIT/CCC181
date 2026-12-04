@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const authOrigin = 'http://127.0.0.1:54321'
 const email = 'member@example.test'
@@ -7,58 +7,198 @@ const user = {
   id: 'b47fefb4-dd04-4432-8967-c248b83ad1fb',
   email,
   aud: 'authenticated',
-  app_metadata: {},
-  user_metadata: {},
+  app_metadata: { role: 'admin' },
+  user_metadata: { role: 'admin' },
   created_at: '2026-01-01T00:00:00Z',
 }
+const coworkerId = 'f6c98144-0b4c-4097-a4bf-7cbeaa8df9c1'
+const invitationId = '77fc286e-1f53-40dd-ba6e-40ad78c3f6ce'
+const inviteProof = { invite: 'a'.repeat(64), proof: 'b'.repeat(64) }
+const inviteLink = `/auth/invite#${new URLSearchParams(inviteProof)}`
 
-test.beforeEach(async ({ page }) => {
-  await page.route(`${authOrigin}/auth/v1/token?grant_type=password`, async (route) => {
-    const credentials = route.request().postDataJSON()
-    if (credentials.email !== email || credentials.password !== password) {
-      await route.fulfill({
-        status: 400,
-        json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' },
-      })
-      return
+async function mockSupabase(page: Page, options: { admin?: boolean; verified?: boolean } = {}) {
+  const state = {
+    profile: true,
+    active: true,
+    roles: options.admin ? ['admin'] : [] as string[],
+    calls: [] as string[],
+    invitation: '',
+    inviteState: 'ready',
+    coworker: { userId: coworkerId, displayName: 'Synthetic coworker', active: true, roles: [] as string[] },
+    verified: options.verified ?? false,
+    accepted: false,
+    redirect: '',
+    challenge: '',
+    passwordSaved: '',
+    denyAdmin: false,
+    paginate: false,
+    accountCursors: [] as (string | undefined)[],
+  }
+  function authUser() {
+    return {
+      ...user,
+      factors: state.verified ? [{ id: 'factor-id', factor_type: 'totp', status: 'verified' }] : [],
     }
+  }
+  function session(aal: 'aal1' | 'aal2' = 'aal1') {
     const exp = Math.floor(Date.now() / 1000) + 3600
-    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp })).toString('base64url')
-    await route.fulfill({
-      json: {
-        access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.c3ludGhldGlj`,
-        expires_in: 3600,
-        token_type: 'bearer',
-        refresh_token: 'synthetic-refresh-token',
-        user,
-      },
-    })
+    const payload = Buffer.from(JSON.stringify({ sub: user.id, exp, aal })).toString('base64url')
+    return {
+      access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.c3ludGhldGlj`,
+      expires_in: 3600,
+      token_type: 'bearer',
+      refresh_token: 'synthetic-refresh-token',
+      user: authUser(),
+    }
+  }
+  await page.route(`${authOrigin}/**`, async route => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    const method = request.method()
+    if (method === 'OPTIONS') {
+      return route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+          'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*',
+        },
+      })
+    }
+    const body = request.postDataJSON() ?? {}
+    if (pathname === '/auth/v1/token') {
+      if (searchParams.get('grant_type') === 'password') {
+        if (body.email !== email || body.password !== password) {
+          return route.fulfill({ status: 400, json: { error_code: 'invalid_credentials', msg: 'Invalid credentials' } })
+        }
+        return route.fulfill({ json: session() })
+      }
+      if (searchParams.get('grant_type') === 'pkce') {
+        const actualChallenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body.code_verifier))
+        if (body.auth_code !== 'synthetic-recovery-code' || state.challenge !== Buffer.from(actualChallenge).toString('base64url')) {
+          return route.fulfill({ status: 400, json: { error_code: 'bad_code_verifier', msg: 'Invalid verifier' } })
+        }
+        return route.fulfill({ json: session() })
+      }
+    }
+    if (pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
+    if (pathname === '/auth/v1/user' && method === 'GET') return route.fulfill({ json: authUser() })
+    if (pathname === '/auth/v1/user' && method === 'PUT') {
+      state.passwordSaved = body.password
+      return route.fulfill({ json: authUser() })
+    }
+    if (pathname === '/auth/v1/recover') {
+      state.redirect = searchParams.get('redirect_to') ?? ''
+      state.challenge = body.code_challenge
+      return route.fulfill({ json: {} })
+    }
+    if (pathname === '/auth/v1/factors' && method === 'POST') {
+      expect(body.factor_type).toBe('totp')
+      state.calls.push('enroll')
+      return route.fulfill({ json: { id: 'factor-id', type: 'totp', totp: { secret: 'TESTSETUPKEY', qr_code: '' } } })
+    }
+    if (pathname === '/auth/v1/factors/factor-id/challenge') {
+      return route.fulfill({ json: { id: 'challenge-id', type: 'totp' } })
+    }
+    if (pathname === '/auth/v1/factors/factor-id/verify') {
+      if (body.challenge_id !== 'challenge-id' || body.code !== '123456') {
+        return route.fulfill({ status: 400, json: { error_code: 'mfa_verification_failed', msg: 'Invalid code' } })
+      }
+      state.verified = true
+      return route.fulfill({ json: session('aal2') })
+    }
+    if (pathname === '/rest/v1/profiles' && method === 'GET') {
+      expect(searchParams.get('id')).toBe(`eq.${user.id}`)
+      return route.fulfill({ json: state.profile && state.active
+        ? [{ id: user.id, display_name: 'Synthetic member', active: true }] : [] })
+    }
+    if (pathname === '/rest/v1/rpc/identity_self_roles') return route.fulfill({ json: state.roles })
+    if (pathname === '/functions/v1/identity-lifecycle') {
+      state.calls.push(body.action)
+      if (body.action === 'accept') {
+        expect(body).toEqual({ action: 'accept', ...inviteProof })
+        if (state.accepted) return route.fulfill({ json: { alreadyAccepted: true } })
+        state.accepted = true
+        return route.fulfill({ json: { alreadyAccepted: false, session: session() } })
+      }
+      const payload = request.headers().authorization?.split('.')[1]
+      const aal = payload && JSON.parse(Buffer.from(payload, 'base64url').toString()).aal
+      if (state.denyAdmin || !state.active || !state.roles.includes('admin') || aal !== 'aal2') {
+        return route.fulfill({ status: 403, json: { error: 'admin_aal2_required' } })
+      }
+      switch (body.action) {
+        case 'list_accounts': {
+          state.accountCursors.push(body.after)
+          const accounts = state.paginate && !body.after
+            ? Array.from({ length: 100 }, (_, index) => ({
+              userId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+              displayName: `Employee ${index}`, active: true, roles: [],
+            }))
+            : [state.coworker]
+          return route.fulfill({ json: { accounts } })
+        }
+        case 'list_invitations':
+          return route.fulfill({ json: { invitations: state.invitation ? [{
+            id: invitationId, email: state.invitation, state: state.inviteState,
+            expiresAt: new Date(Date.now() + 36e5).toISOString(),
+          }] : [] } })
+        case 'invite':
+          expect(body.displayName).toBe('New employee')
+          state.invitation = body.email
+          return route.fulfill({ json: { invitationId } })
+        case 'resend':
+        case 'cancel':
+          expect(body.invitationId).toBe(invitationId)
+          state.inviteState = body.action === 'resend' ? 'ready' : 'cancelled'
+          return route.fulfill({ json: body.action === 'resend' ? { invitationId } : { changed: true } })
+        case 'grant_strategist':
+        case 'revoke_strategist':
+        case 'deactivate':
+          expect(body.userId).toBe(coworkerId)
+          if (body.action === 'deactivate') state.coworker.active = false
+          else state.coworker.roles = body.action === 'grant_strategist' ? ['strategist'] : []
+          return route.fulfill({ json: { changed: true } })
+      }
+    }
+    throw new Error(`Unexpected mocked request: ${method} ${pathname}`)
   })
-  await page.route(`${authOrigin}/auth/v1/logout?scope=local`, (route) => route.fulfill({ status: 204 }))
-})
+  return state
+}
+
+async function login(page: Page, suppliedPassword = password) {
+  await page.goto('/login')
+  await page.getByLabel('Work email').fill(email)
+  await page.getByLabel('Password').fill(suppliedPassword)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+async function setPassword(page: Page) {
+  await page.getByLabel('New password').fill(password)
+  await page.getByLabel('Confirm password').fill(password)
+  await page.getByRole('button', { name: 'Save password' }).click()
+}
 
 test('anonymous visitors to deep links are sent to sign-in', async ({ page }) => {
-  await page.goto('/emails/synthetic')
+  const mock = await mockSupabase(page)
+  await page.goto('/admin/users')
   await expect(page).toHaveURL('/login')
   await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
+  expect(mock.calls).toEqual([])
 })
 
 test('invalid sign-in stays on the form', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByLabel('Work email').fill(email)
-  await page.getByLabel('Password').fill('incorrect')
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await mockSupabase(page)
+  await login(page, 'incorrect')
   await expect(page.getByRole('alert')).toHaveText('Sign-in failed. Check your credentials and try again.')
   await expect(page).toHaveURL('/login')
 })
 
-test('a synthetic session survives refresh and logout clears protected navigation', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByLabel('Work email').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page).toHaveURL('/dashboard')
+test('active employee access survives refresh and never trusts role metadata', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await login(page)
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByText('Synthetic member')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Accounts' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await page.goto('/emails/synthetic')
@@ -67,9 +207,150 @@ test('a synthetic session survives refresh and logout clears protected navigatio
     await expect(page.getByRole('region', { name })).toContainText('Placeholder')
   }
   await page.goto('/admin/users')
-  await expect(page.getByRole('heading', { name: 'Account management unavailable' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  expect(mock.calls).toEqual([])
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL('/login')
   await page.goto('/dashboard')
   await expect(page).toHaveURL('/login')
+})
+
+test('missing profile and later deactivation block protected screens on the existing session', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.profile = false
+  await login(page)
+  await expect(page.getByRole('heading', { name: 'Account access unavailable' })).toBeVisible()
+  mock.profile = true
+  await page.getByRole('button', { name: 'Check access again' }).click()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  mock.active = false
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('heading', { name: 'Account access unavailable' })).toBeVisible()
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(0)
+})
+
+test('Strategist access disappears when a live check observes revocation', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.roles = ['strategist']
+  await login(page)
+  await page.getByRole('link', { name: 'Brands', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Brands' })).toBeVisible()
+  mock.roles = []
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+})
+
+test('admin must enroll and reach AAL2 before using the directory', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await expect(page).toHaveURL('/admin/mfa')
+  await expect(page.getByRole('button', { name: 'Set up authenticator' })).toBeVisible()
+  expect(mock.calls).toEqual([])
+  await page.getByRole('button', { name: 'Set up authenticator' }).click()
+  await expect(page.getByText('TESTSETUPKEY')).toBeVisible()
+  await page.getByLabel('Authenticator code').fill('000000')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await expect(page.getByRole('alert')).toContainText('Verification failed')
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await expect(page.getByRole('heading', { name: 'Employee accounts' })).toBeVisible()
+  await expect(page.getByText('Synthetic coworker')).toBeVisible()
+  await expect(page.getByRole('button', { name: /appoint|bootstrap/i })).toHaveCount(0)
+})
+
+test('AAL2 Admin can invite, resend, cancel, change Strategist roles and deactivate', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Verify administrator access' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set up authenticator' })).toHaveCount(0)
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await page.getByLabel('Display name').fill('New employee')
+  await page.getByLabel('Work email').fill('new@example.test')
+  await page.getByRole('button', { name: 'Send invitation' }).click()
+  page.on('dialog', dialog => void dialog.accept())
+  await page.getByRole('button', { name: 'Resend invitation to new@example.test' }).click()
+  await page.getByRole('button', { name: 'Cancel invitation to new@example.test' }).click()
+  await expect(page.getByText('Cancelled')).toBeVisible()
+  await page.getByRole('button', { name: 'Grant Strategist for Synthetic coworker' }).click()
+  await page.getByRole('button', { name: 'Revoke Strategist for Synthetic coworker' }).click()
+  await page.getByRole('button', { name: 'Deactivate Synthetic coworker' }).click()
+  await expect(page.getByText('Inactive · Employee')).toBeVisible()
+  expect(mock.calls.filter(call => !call.startsWith('list_'))).toEqual([
+    'invite', 'resend', 'cancel', 'grant_strategist', 'revoke_strategist', 'deactivate',
+  ])
+
+  mock.denyAdmin = true
+  await page.getByRole('button', { name: 'Resend invitation to new@example.test' }).click()
+  await expect(page.getByText('The server denied account management access.')).toBeVisible()
+  await expect(page.getByText('Synthetic coworker')).toHaveCount(0)
+})
+
+test('account pagination passes the last UUID and stops on a short page', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  mock.paginate = true
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await page.getByRole('button', { name: 'Next accounts' }).click()
+  await expect(page.getByText('Synthetic coworker')).toBeVisible()
+  expect(mock.accountCursors).toContain('00000000-0000-4000-8000-000000000099')
+  await expect(page.getByRole('button', { name: 'Next accounts' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Previous accounts' }).click()
+  await expect(page.getByText('Employee 99', { exact: true })).toBeVisible()
+})
+
+test('invitation secrets are scrubbed and one explicit acceptance permits password setup', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await page.goto(inviteLink)
+  await expect(page).toHaveURL('/auth/invite')
+  expect(mock.calls).toEqual([])
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await setPassword(page)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  expect(mock.passwordSaved).toBe(password)
+  expect(mock.calls).toEqual(['accept'])
+
+  await page.goto(inviteLink)
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await expect(page.getByText('This invitation was already accepted. Sign in or reset your password.')).toBeVisible()
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+})
+
+test('password recovery scrubs the PKCE callback and cannot activate an employee', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.active = false
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await page.getByLabel('Work email').fill(email)
+  await page.getByRole('button', { name: 'Send recovery link' }).click()
+  await expect(page.getByRole('status')).toContainText('If the account is eligible')
+  const redirect = new URL(mock.redirect)
+  expect(redirect.origin).toBe(new URL(page.url()).origin)
+  expect(redirect.pathname).toBe('/auth/recovery')
+  expect(mock.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+  redirect.searchParams.set('code', 'synthetic-recovery-code')
+  await page.goto(redirect.href)
+  await expect(page).toHaveURL('/auth/recovery')
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Verify recovery link' }).click()
+  await setPassword(page)
+  await expect(page.getByRole('heading', { name: 'Account access unavailable' })).toBeVisible()
+  expect(mock.passwordSaved).toBe(password)
+})
+
+test('an invalid callback cannot change the password of a signed-in employee', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await login(page)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto('/auth/recovery?code=synthetic-recovery-code&code=extra')
+  await expect(page).toHaveURL('/auth/recovery')
+  await expect(page.getByRole('alert')).toHaveText('This link is missing or invalid.')
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  expect(mock.passwordSaved).toBe('')
 })

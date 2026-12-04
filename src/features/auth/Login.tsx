@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { Link } from 'react-router'
+import type { AppSupabaseClient } from '../../lib/supabase'
 import { Button } from '../../components/ui/button'
 
 const credentials = z.object({
@@ -9,7 +10,7 @@ const credentials = z.object({
   password: z.string().min(1, 'Enter your password.'),
 })
 
-export function Login({ client }: { client: SupabaseClient | null }) {
+export function Login({ client }: { client: AppSupabaseClient | null }) {
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } =
     useForm<z.infer<typeof credentials>>({ resolver: zodResolver(credentials) })
 
@@ -50,6 +51,7 @@ export function Login({ client }: { client: SupabaseClient | null }) {
           </fieldset>
         </form>
         <p className="mt-5 text-sm text-muted">Staff access is by invitation.</p>
+        {client && <Link to="/auth/forgot-password" className="mt-2 inline-block text-sm text-accent underline">Forgot password?</Link>}
       </div>
     </main>
   )
