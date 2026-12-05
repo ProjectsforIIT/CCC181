@@ -10,12 +10,12 @@
 1. Bring over the reviewed `work` commit from the approved private GitHub destination or import the transfer bundle into a checkout that contains `573cad2`. Keep existing laptop edits on a separate branch before switching.
 2. With Node 24 and a local Docker daemon with adequate storage, run `npm ci` from the repository root. Follow [Disposable local Supabase](SUPABASE_LOCAL.md) to start the unlinked `jh-studios-local` stack with CLI 3.5.0. Confirm that Auth, REST, and PostgreSQL point to loopback. Use only local browser-safe configuration in an ignored environment file and synthetic test data.
 3. Verify database, Auth, and REST readiness, then run lint, typecheck, unit tests, and the build. The Cloud startup stopped at Docker layer registration with `no space left on device`. See the Migration 1 section below for the separate hosted disposable verification path.
-4. D05, D07, D08, and the remaining D09 cutover and staging decisions are open. Sprint 2 backend work awaits real identity and RLS evidence. Agent 1 owns canonical migrations and Agent 3 retains integration and deployment coordination.
+4. The stakeholder approved conditional Sprint 1 development acceptance and D05, D07 and D08 for Sprint 2. Follow the scoped backend contract for integration. Agent 1 owns canonical migrations and Agent 3 retains integration and deployment coordination. D09 cutover and staging remain release gates.
 
 ## Delivery and ownership alignment
 
 - The delivery model is a one-time software sale. The proposed company-controlled production stack is Cloudflare Pages with managed Supabase PostgreSQL, Auth, private Storage, and approved server-side functions. D09 remains open for provider and plan approval, billing, designated operators, staging, cutover, recovery, and sale agreement terms. See the [deployment plan](DEPLOYMENT.md).
-- Preserve local CLI 3.5.0 and the unlinked configuration for reproducible development. Docker storage exhaustion is a local verification blocker. Production uses managed services and does not depend on this Cloud Docker daemon. Real identity and RLS tests remain a Sprint 2 gate. D05, D07, and D08 remain open.
+- Preserve local CLI 3.5.0 and the unlinked configuration for reproducible development. Docker storage exhaustion is a local verification blocker. Production uses managed services and does not depend on this Cloud Docker daemon. Isolated Sprint 1 identity evidence satisfies the development prerequisite. Sprint 2 changes have their own direct API and RLS checks.
 
 ## Migration 1 implementation
 
@@ -42,7 +42,7 @@
 - The isolated acceptance run stopped at the pending-invitation recovery mail assertion after 94 of 95 reached assertions passed. GoTrue starts the recovery cooldown when generating the invitation magic link. The harness now checks the Auth response and retries once after the configured cooldown only for the specific email rate-limit response. PKCE redirect matching and pending-profile access checks still apply. The corrected run is recorded below. [Run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47330234527) · [Evidence artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47330234527/artifacts/15839337718)
 - The corrected isolated run at `da9bb72` passed after PR #25. The job verified the three migration versions and their reviewed checksums, exercised the live security regressions, and reported temporary Supabase cleanup. Independent artifact inspection confirmed all 112 assertions passed, phase `complete`, the archive SHA-256, all three migration versions, and successful cleanup. [Corrected run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601) · [Evidence artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) · [Evidence scope](MIGRATION_2_LIVE_VERIFICATION.md#isolated-live-evidence)
 - The browser consumes invitation proofs at `/auth/invite` and PKCE recovery codes at `/auth/recovery`. Recovery links must open in the browser that requested them. When a synthetic deployment is separately authorized, match the function invite redirect and the Supabase recovery redirect allowlist to the exact approved site origin and paths. Keep hosted email delivery and hosted Auth acceptance open until verified.
-- Named operator and approver, identity verification and credential custody, mail provider and sender, domains and exact redirects, AC-03 scoped dashboard evidence, and restricted staging remain open. Neither hosted database was accessed or modified. Sprint 2 work remains gated. [Operational acceptance](MIGRATION_2_IDENTITY_LIFECYCLE.md#operational-acceptance-and-validation)
+- Named operator and approver, identity verification and credential custody, mail provider and sender, domains and exact redirects, AC-03 scoped dashboard evidence, and restricted staging remain open. Neither hosted database was accessed or modified during isolated acceptance. The stakeholder deferred these hosted gates to release acceptance. [Operational acceptance](MIGRATION_2_IDENTITY_LIFECYCLE.md#operational-acceptance-and-validation)
 
 ## Sprint 1 recovery audit
 
@@ -50,14 +50,14 @@
 
 - Agent 1 Data API connectivity **PASSED** with HTTP 200 and `[]` for the anonymous `limit=0` query. `public.test_table` has zero rows and RLS is enabled without `FORCE ROW LEVEL SECURITY`. Anonymous row visibility is **NOT EMPIRICALLY VERIFIED**. The `USING (true)` SELECT policy and the extra `REFERENCES`, `TRIGGER`, and `TRUNCATE` privileges for `anon` and `authenticated` require security review. Application-table RLS, authentication enforcement, and cross-user isolation remain **PENDING**. See the [verification evidence](SPRINT_1_RECOVERY.md#agent-1-data-api-verification).
 
-- The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the team-confirmed sole canonical Supabase migration owner. Agent 3 retains integration and deployment coordination. Sprint 2 backend work awaits the reviewed recovery gate and D05/D07/D08.
+- The [recovery audit](SPRINT_1_RECOVERY.md) compares the target and legacy source, records passing frontend checks, and identifies missing live identity, migrations, RLS and direct API evidence. Agent 1 is the team-confirmed sole canonical Supabase migration owner. Agent 3 retains integration and deployment coordination. This historical audit preceded the conditional development acceptance and Sprint 2 approvals.
 
-## Sprint 2 workspace shell and prerequisite check
+## Sprint 2 backend and development acceptance
 
-- At `206180a`, the repository still has no Supabase migrations. Sprint 1 live profile and role checks, RLS, and backend revocation evidence remain pending. The decision register has no approvals for D05 brand scope, D07 brief/deadline and assignment validation, or D08 reassignment. T03 and T04 are blocked.
-- Added the reusable EmailWorkspace shell at /emails/:id with Brief, Deadline, and Assignments placeholders. Its presentation slots can render authorized content once available. The shell fetches no records and submits no changes.
-- Lint, typecheck, build, 8 unit tests, and 3 Playwright tests against mocked Auth passed after the shell change. Playwright verifies anonymous redirection and the synthetic signed-in shell. These checks cover the existing frontend. Two-user direct API tests for scoped reads and writes, parent relationships, and assignment changes await the database foundation.
-- No Sprint 2 migrations or backend interfaces are available for Sprint 3. After the foundation and scope decisions are confirmed, verify the email version and assignment interfaces under concurrency and authorization tests before using them in workflow actions.
+- **Conditional Sprint 1 development acceptance.** The independently inspected isolated replay passed 112 assertions with matching migration checksums and cleanup. The stakeholder approved Sprint 2 development and the D05/D07/D08 choices within US-04–07. Hosted staging, transactional email and operational acceptance remain separate release gates. AC-03 still needs scoped dashboard evidence with distinct users, deep links and stale sessions. [Evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) · [Decision record](SPRINT_2_DECISIONS.md)
+- T03 adds owned brands, flows and emails. T04 adds draft briefs, optional deadlines and current per-email duties. RLS uses live sessions, account status and ownership/assignment. The reassignment RPC locks and versions the email and retains the previous assignee and actor in private append-only history. [Frontend integration contract](SPRINT_2_BACKEND_CONTRACT.md)
+- Fresh PostgreSQL 17 and PostgREST 16.6 passed six Sprint 2 subtests covering direct API denials, invalid parent references, parent-context minimization, concurrent versions and same-token revocation. The database suite uses synthetic Auth sessions and a locally signed token. The original lifecycle PostgreSQL suite, Edge tests, replay guard tests, lint, typecheck, build, eight unit tests and 16 mocked browser tests passed. GitHub CI repeats the isolated test without hosted credentials.
+- The workspace shell remains available for a frontend integration PR. Workflow transitions, submitted or approved changes and archive/delete operations remain deferred. The accepted Sprint 1 migration files and their reviewed checksums are intact. The historical Migration 2 local replay still stages exactly those three files; later versions are outside its reviewed prefix.
 
 ## Sprint 1 implementation and verification
 
@@ -95,7 +95,7 @@
 ## Next steps and sprint
 
 - Record the Sprint 1 identity decisions and migration ownership against the [approval checklist](REQUIREMENTS.md#approval-checklist). Implement and test database authorization on isolated synthetic data. Verify the private repository destination, dedicated staging access and SMTP before a hosted smoke test.
-- Begin Sprint 2 core records after the Sprint 1 gate and applicable D05/D07/D08 approvals.
+- Review the Sprint 2 backend PR and integrate the workspace against the scoped frontend contract after review.
 
 ## Sprint history
 

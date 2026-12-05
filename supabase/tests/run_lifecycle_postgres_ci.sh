@@ -3,11 +3,18 @@ set -euo pipefail
 umask 077
 : "${RUNNER_TEMP:?Use a disposable runner temp directory}"
 test "$(id -u)" -ne 0
+suite=${1:-lifecycle}
+case "$suite" in lifecycle|sprint-2) ;; *) exit 2 ;; esac
 scratch=$(mktemp -d "$RUNNER_TEMP/jh-lifecycle-db.XXXXXXXX")
 container="jh-lifecycle-db-${scratch##*.}"
+rest_container=""
 started=false
 cleanup() {
   local status=$?
+  if [[ -n "$rest_container" ]] && ! timeout 20 docker rm -v "$rest_container" >/dev/null; then
+    echo "Could not remove the disposable PostgREST extraction container." >&2
+    status=1
+  fi
   if "$started"; then
     if ! timeout 20 docker rm -fv "$container" >/dev/null; then
       echo "Could not remove the disposable PostgreSQL container." >&2
@@ -52,5 +59,14 @@ if ! "$ready"; then
   exit 1
 fi
 test -S "$scratch/socket/.s.PGSQL.55429"
-JH_TEST_PG_SOCKET="$scratch/socket" JH_TEST_PG_PACKAGE="$scratch/node_modules/pg" \
+export JH_TEST_PG_SOCKET="$scratch/socket" JH_TEST_PG_PACKAGE="$scratch/node_modules/pg"
+if [[ "$suite" == sprint-2 ]]; then
+  # Extract the known static binary without starting the image or giving it credentials.
+  rest_container=$(docker create --network none \
+    ghcr.io/supabase/postgrest@sha256:5ce030c153500fe90ba157da4da8ba99ab51d3bc7b95e071bd0b544b67a632f7)
+  docker cp "$rest_container:/bin/postgrest" "$scratch/postgrest"
+  test "$("$scratch/postgrest" --version)" = "PostgREST 16.6"
+  JH_TEST_POSTGREST="$scratch/postgrest" node --test supabase/tests/sprint_2_backend.test.cjs
+else
   node --test supabase/tests/identity_lifecycle_db.test.cjs
+fi

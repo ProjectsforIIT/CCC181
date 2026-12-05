@@ -37,6 +37,17 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, "manifest"):
             self.check()
 
+    def test_historical_replay_stages_only_its_reviewed_migration_prefix(self):
+        (self.root / "20261205000100_core_records.sql").write_bytes(b"-- subsequent sprint")
+        self.assertEqual(list(self.check()), self.versions)
+        (self.root / "20261204000200_other.sql").write_bytes(b"-- duplicate version")
+        with self.assertRaisesRegex(VerificationError, "manifest"):
+            self.check()
+        (self.root / "20261204000200_other.sql").unlink()
+        (self.root / "20261204000130_unreviewed.sql").write_bytes(b"-- unreviewed earlier change")
+        with self.assertRaisesRegex(VerificationError, "manifest"):
+            self.check()
+
     def test_unreviewed_correction_fails(self):
         self.payload["operator_factor_correction"] = None
         with self.assertRaisesRegex(VerificationError, "independent review"):

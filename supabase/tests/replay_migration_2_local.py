@@ -32,7 +32,11 @@ def checked_migrations(path=MANIFEST, migrations=ROOT / "supabase/migrations"):
         raise VerificationError("An independent review must approve and pin the operator factor correction.")
     if list(expected)[-1] != correction or list(expected) != sorted(expected) or len(expected) < 3:
         raise VerificationError("The reviewed corrective migration must follow Migration 2.")
-    if set(expected) != {file.name for file in migrations.glob("*.sql")}:
+    files = sorted(file.name for file in migrations.glob("*.sql"))
+    versions = [name[:14] for name in files]
+    if (any(not re.fullmatch(r"\d{14}_[a-z0-9_]+\.sql", name) for name in files)
+            or len(versions) != len(set(versions))
+            or list(expected) != [name for name in files if name[:14] <= correction[:14]]):
         raise VerificationError("The checkout migrations differ from the reviewed manifest.")
     for name, digest in expected.items():
         if (not re.fullmatch(r"\d{14}_[a-z0-9_]+\.sql", name)
