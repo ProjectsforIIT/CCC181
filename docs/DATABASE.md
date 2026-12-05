@@ -1,6 +1,6 @@
 # Database design — PostgreSQL / Supabase
 
-**Status:** Proposed logical schema, not executed SQL or an existing ERD. Resolve REQUIREMENTS decisions before freezing migrations. Auth passwords live only in Supabase Auth; do not implement a password_hash column in application tables.
+**Status:** Sprint 1 identity and Sprint 2 draft work have canonical SQL. This document also describes proposed later-stage tables and fields. See the [Sprint 2 contract](SPRINT_2_BACKEND_CONTRACT.md) for the implemented public interface. Auth passwords live only in Supabase Auth; do not implement a password_hash column in application tables.
 
 The ERD and Class Diagram support the brand → flow → email hierarchy, versioned evidence and read-only history. The draft uses Supabase Auth for credentials, structured workflow events for Check and deployment attempts, and the actionable queue for handoffs. The ERD's brand-team and global production-role additions are subject to D05. See [source reconciliation](REQUIREMENTS.md#source-reconciliation).
 
@@ -14,9 +14,9 @@ UUID PKs unless stated, UTC `timestamptz` for timestamps. All FKs indexed as nee
 |---|---|---|
 | profiles | id PK/FK auth.users, display_name text, active bool | No client writes to active; preserve former users for attribution |
 | system_roles | user_id FK profiles, role enum admin/strategist, granted_by FK profiles | PK(user_id,role); admin grant bootstrap protected; only admin changes strategist grant |
-| brands | id, name text, strategist_id FK profiles, description text nullable | Ownership D05; trim nonempty name |
-| email_flows | id, brand_id FK brands, name text, description text nullable | Unique(brand_id,name) proposed; parent immutable after creation |
-| emails | id, flow_id FK email_flows, title text, brief text nullable, deadline_at timestamptz nullable, stage enum, status enum, version bigint, archived_at nullable, archived_by FK profiles nullable | Default brief/draft/version 0; stage/status valid pair; archive only if completed (D03) |
+| brands | id, name text, strategist_id FK profiles, description text nullable, version bigint | One managing Strategist per D05; trim nonempty name |
+| email_flows | id, brand_id FK brands, name text, description text nullable, version bigint | Parent immutable in the API; display names may repeat and UUID identifies the flow |
+| emails | id, flow_id FK email_flows, nullable title/brief/deadline_at, stage text, status text, version bigint | Sprint 2 enforces brief/draft and starts at version 0; archival remains proposed under D03 |
 | email_assignments | email_id FK emails, duty enum copywriter/designer/design_approver/builder, user_id FK profiles, assigned_by FK profiles, assigned_at | PK(email_id,duty); enforce designer ≠ approver; active eligible user |
 | submissions | id, email_id FK emails, kind enum copy/design, revision int, submitted_by FK profiles, body text nullable, external_url text nullable, submitted_at | Unique(email_id,kind,revision); immutable, versioned; validate evidence per D07 |
 | reviews | id, submission_id FK submissions, reviewed_by FK profiles, decision enum approved/revision_requested, notes text nullable, reviewed_at | Unique(submission_id); immutable; review exactly latest matching submission |
