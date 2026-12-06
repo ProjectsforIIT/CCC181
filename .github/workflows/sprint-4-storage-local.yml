@@ -5,7 +5,6 @@ on:
     paths:
       - .github/workflows/sprint-4-storage-local.yml
       - supabase/tests/sprint_4_storage_live.py
-      - supabase/tests/sprint_5_recovery.py
       - supabase/functions/email-attachments/**
       - supabase/migrations/**
       - supabase/config.jsonc
@@ -31,7 +30,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify real Auth, Storage, Edge Runtime and Chromium
         env:
-          JH_VERIFY_RECOVERY: "1"
+          JH_VERIFY_LIVE_BROWSER: "1"
         run: python3 -B supabase/tests/sprint_4_storage_live.py
       - name: Retain sanitized evidence
         if: always()
