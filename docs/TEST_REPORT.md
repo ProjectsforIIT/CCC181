@@ -72,3 +72,23 @@ Use the implemented application with synthetic data in a disposable stack. Preco
 | Builder and managing Strategist | Complete Build, fail Check, correct and pass Check, record pending deployment, then explicitly confirm deployment. | Failed Check reopens Build. Completed work records the deployment outcome and ordered history. | Pending stakeholder UAT |
 | Assigned staff and Strategist | Upload and download a PDF before deployment. Archive completed work, verify ordinary access disappears, restore and download the same bytes. | Private attachment and history survive archive/restore. Scoped counts and search update. | Pending stakeholder UAT |
 | All roles | Use keyboard to reach main content, submit a form, recover from an error, sign out and switch users on the same browser. | Focus is visible, errors are actionable and no previous-user content is exposed. | Pending stakeholder UAT |
+
+## T11 follow-up on merged main
+
+PR [#40](https://github.com/ProjectsforIIT/CCC181/pull/40) merged at `120ae62` and PR [#41](https://github.com/ProjectsforIIT/CCC181/pull/41) merged at `e795fb5`. Reviewed the merged integration and keyboard changes. All three [main CI jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) passed at `e795fb5`, including the keyboard regression and the 35-case mocked Chromium suite. The disposable full-stack extension is under review in [PR #42](https://github.com/ProjectsforIIT/CCC181/pull/42).
+
+| Follow-up | Coverage and boundary |
+|---|---|
+| Multi-role negative access | Retained SQL/PostgREST asserts Strategist/Copywriter self-review denial and Strategist/Builder fail-closed behavior, duties separation, wrong-role requests, and same-token scope changes. Follow-up adds a real browser account with two duties denied access to Administration while retaining its own email access. |
+| Input and rendering | Follow-up adds literal bracketed markup in brand, flow, email title, and brief. The retained suites cover unsafe design URLs and disallowed attachment types and sizes. Chromium coverage is bounded to those fields and the exercised routes. |
+| Browser cache | Follow-up opens protected content in a second tab, signs out and switches identities in the shared context, then revisits the record from both tabs. Existing Back/Forward and attachment no-store assertions are retained. Other browser engines and offline cache behavior remain unmeasured. |
+| Attachment persistence | Follow-up replaces the frontend process on the same loopback origin with the backend running, then downloads the pre-existing object and compares bytes. This exercises local application process replacement. Hosted builds and operational deployment behavior remain release gates. |
+| Keyboard | Follow-up exercises Tab, Enter and focus on the main landmark against real Auth. The merged mocked regression covers the skip link and subsequent keyboard access. Screen-reader and stakeholder accessibility checks remain pending. |
+
+### Isolated recovery drill preparation
+
+Use two separately named disposable Supabase CLI 3.5.0 stacks on a GitHub-hosted runner. Configure distinct loopback ports or execute the two stacks sequentially with separately retained archives. Seed a synthetic active employee, a scoped brand, an email and one finalized PDF, then record canonical migration versions, row counts, object metadata and SHA-256 of the downloaded PDF. Record source snapshot time.
+
+Export PostgreSQL with matching major-version `pg_dump` and capture object bytes separately. Use an ephemeral encryption key held in runner memory or a runner-only file and protect the archives before retention. Bootstrap the fresh target with the same canonical migrations and restore via the supported PostgreSQL/Supabase path. Restore object bytes using a test-only privileged import. Verify the restored metadata, byte hash, an authorized read and an unrelated user denial before timing recovery completion. Retain sanitized counts, checksums and timing, then destroy both disposable stacks and ephemeral materials.
+
+This procedure is prepared. Execution and measured recovery remain pending. Hosted operational acceptance separately requires approved RPO/RTO, retention, ownership, backup custody and a hosted recovery exercise.

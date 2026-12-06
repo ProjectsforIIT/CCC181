@@ -87,13 +87,16 @@ try {
   expect(download.suggestedFilename()).toBe(filename)
   expect(await readFile(await download.path())).toEqual(bytes)
 
-  phase = 'sign out, switch accounts in the same browser and deny stale deep link'
+  phase = 'second tab opens the assigned record'
   const previousTab = await page.context().newPage()
   await previousTab.goto(appOrigin + '/emails/' + emailId)
   await expect(previousTab.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  phase = 'first tab signs out and signs in as unassigned employee'
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await signIn(page, outsider)
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  phase = 'unassigned employee direct request returns no record'
   const denied = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.origin === apiOrigin && url.pathname === '/rest/v1/emails' &&
