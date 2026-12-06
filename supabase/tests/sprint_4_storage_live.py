@@ -218,15 +218,15 @@ def main():
             write_evidence(evidence, "migrations.json", {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                            for path in sorted(migrations.glob("*.sql"))})
             matrix(pg, anon, service, cleanup_key, evidence)
-        except (OSError, ValueError, TypeError, KeyError) as failure:
-            frames = traceback.extract_tb(failure.__traceback__)
-            site = ", ".join(f"{Path(frame.filename).name}:{frame.lineno}" for frame in frames[-4:])
-            message = f"Verification stopped with {type(failure).__name__} at {site}."
-            write_evidence(evidence, "failure.json", {"error": message})
-            raise VerificationError(message) from None
         except VerificationError as failure:
             write_evidence(evidence, "failure.json", {"error": str(failure)})
             raise
+        except Exception as failure:
+            frames = traceback.extract_tb(failure.__traceback__)
+            site = ", ".join(f"{Path(frame.filename).name}:{frame.lineno}" for frame in frames[-5:])
+            message = f"Verification stopped with {type(failure).__name__} at {site}."
+            write_evidence(evidence, "failure.json", {"error": message})
+            raise VerificationError(message) from None
         finally:
             cleanup_stack(cli, env, project)
             write_evidence(evidence, "cleanup.json", {"removed": True})
