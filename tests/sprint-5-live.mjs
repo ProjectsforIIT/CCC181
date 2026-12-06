@@ -1,0 +1,101 @@
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import { chromium, expect } from '@playwright/test'
+import { verifyIdentity } from './sprint-5-identity.mjs'
+import { verifyWorkflow } from './sprint-5-workflow.mjs'
+
+const appOrigin = 'http://127.0.0.1:4173'
+const apiOrigin = 'http://127.0.0.1:54321'
+const { publishableKey, worker, outsider, manager, contributor, title, emailId, admin, delivery } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
+if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error('Expected a local publishable key.')
+
+const vite = spawn(process.execPath, [
+  'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4173', '--strictPort',
+], {
+  stdio: 'ignore',
+  env: { ...process.env, VITE_SUPABASE_URL: apiOrigin, VITE_SUPABASE_PUBLISHABLE_KEY: publishableKey },
+})
+
+let phase = 'start Vite'
+let browser
+try {
+  for (let attempt = 0; ; attempt++) {
+    if (vite.exitCode !== null || attempt === 50) throw new Error('Vite failed to start.')
+    const response = await fetch(appOrigin, { signal: AbortSignal.timeout(500) }).catch(() => null)
+    if (response?.ok) break
+    await delay(200)
+  }
+  browser = await chromium.launch()
+  const page = await browser.newPage({ acceptDownloads: true })
+
+  async function signIn(page, account) {
+    await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
+    await page.getByLabel('Work email').fill(account.email)
+    await page.getByLabel('Password', { exact: true }).fill(account.password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+  }
+
+  phase = 'assigned employee signs in through real Auth and opens scoped work'
+  await page.goto(appOrigin)
+  await signIn(page, worker)
+  await page.getByRole('link', { name: title, exact: true }).click()
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+
+  phase = 'browser uploads and downloads exact bytes through Edge and Storage'
+  const attachments = page.getByRole('region', { name: 'Attachments' })
+  const bytes = Buffer.from('%PDF-1.4\nsynthetic browser fixture\n%%EOF\n')
+  const filename = 'Sprint 5 fixture.pdf'
+  await attachments.getByLabel('Choose attachment').setInputFiles({
+    name: filename, mimeType: 'application/pdf', buffer: bytes,
+  })
+  await attachments.getByRole('button', { name: 'Upload attachment' }).click()
+  await expect(attachments.getByText('Attachment uploaded.', { exact: true })).toBeVisible()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    attachments.getByRole('button', { name: 'Download ' + filename }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe(filename)
+  expect(await readFile(await download.path())).toEqual(bytes)
+
+  phase = 'sign out, switch accounts in the same browser and deny stale deep link'
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await signIn(page, outsider)
+  await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  const denied = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.origin === apiOrigin && url.pathname === '/rest/v1/emails' &&
+      url.searchParams.get('id') === 'eq.' + emailId
+  })
+  await page.goto(appOrigin + '/emails/' + emailId)
+  const result = await denied
+  expect(result.status()).toBe(200)
+  expect(await result.json()).toEqual([])
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
+  phase = 'browser history retains current account scope'
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Assigned work' })).toBeVisible()
+  await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+
+  await verifyWorkflow({
+    browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
+    setPhase: name => { phase = name },
+  })
+  await verifyIdentity({ browser, appOrigin, signIn, admin, delivery, setPhase: name => { phase = name } })
+} catch {
+  process.stderr.write('Browser verification failed during: ' + phase + '\n')
+  process.exitCode = 1
+} finally {
+  await browser?.close()
+  if (vite.exitCode === null) {
+    const exited = once(vite, 'exit')
+    vite.kill()
+    await exited
+  }
+}

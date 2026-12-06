@@ -26,7 +26,7 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T08 | 4 | Private attachment handling US16 | A/C | Accepted for development | D09 attachment scope approved. Mocked frontend and isolated API/handler checks passed. All 44 isolated real Auth, Storage and Edge Runtime assertions passed. Hosted cleanup scheduling remains open. [Live evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533) |
 | T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Accepted for development | Scoped filters, counts, literal search, UUID paging and flow navigation verified. Independent development acceptance is recorded in HANDOFF. |
 | T10 | 4 | Completed/archive view US20 | B/A | Accepted for development | D01/D03 approved. Isolated API and mocked frontend tests cover scoped visibility, version conflicts, retained history, and restore to completed. |
-| T11 | 5 | Full functional/security/integration/UAT, fixes | All | Ready to begin after Sprint 4 feature freeze | Actual report + decision |
+| T11 | 5 | Full functional/security/integration/UAT, fixes | All | In review. Exit gate open. | [Test report and verdicts](TEST_REPORT.md) |
 | T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
 
 ## Delivery and handover dependencies
