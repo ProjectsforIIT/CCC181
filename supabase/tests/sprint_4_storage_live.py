@@ -231,6 +231,7 @@ def matrix(pg, anon, service, cleanup_key, evidence, delivery=None):
 
 
 def main():
+    from sprint_5_recovery import drill
     temp = Path(os.environ["RUNNER_TEMP"])
     cli_path = temp / "jh-storage-cli/node_modules/.bin/supabase"
     evidence = temp / "sprint-4-storage-evidence"
@@ -248,6 +249,7 @@ def main():
             raise VerificationError("Expected Supabase CLI 3.5.0.")
         write_evidence(evidence, "runner.json", verify_runner(env))
         network = f"supabase_network_{project}"
+        original_project = project
         try:
             command(["docker", "network", "create", "--driver", "bridge", "--label",
                      f"com.supabase.cli.project={project}", "--opt",
@@ -291,8 +293,29 @@ def main():
                 raise VerificationError("Unexpected disposable migration history.")
             write_evidence(evidence, "migrations.json", {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                            for path in sorted(migrations.glob("*.sql"))})
-            matrix(pg, anon, service, cleanup_key, evidence, delivery)
+            if os.getenv("JH_VERIFY_RECOVERY") == "1":
+                def start_target():
+                    nonlocal project
+                    cleanup_stack(cli, env, project)
+                    project = original_project + "-restore"
+                    configs["project_id"] = project
+                    (target / "config.jsonc").write_text(json.dumps(configs))
+                    target_network = f"supabase_network_{project}"
+                    command(["docker", "network", "create", "--driver", "bridge", "--label",
+                             f"com.supabase.cli.project={project}", "--opt",
+                             "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", target_network],
+                            env, "Restore bridge creation")
+                    cli("Restore stack startup", "start", "--network-id", target_network, timeout=600)
+                    status = json.loads(cli("Restore stack status", "status", "-o", "json"))
+                    bindings = local_bindings(status, env["PATH"])
+                    if psql(bindings[0], "select version from supabase_migrations.schema_migrations order by version").splitlines() != versions:
+                        raise VerificationError("Unexpected recovery target migration history.")
+                    return (*bindings, project)
+                drill(pg, anon, service, request, project, start_target, evidence)
+            else:
+                matrix(pg, anon, service, cleanup_key, evidence, delivery)
         except VerificationError as failure:
+            print(f"::error::{failure}", flush=True)
             write_evidence(evidence, "failure.json", {"error": str(failure)})
             raise
         except Exception as failure:
