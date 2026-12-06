@@ -24,7 +24,8 @@
   "local_smtp": { "enabled": true, "port": 54324 },
   "studio": { "enabled": false },
   "realtime": { "enabled": false },
-  "storage": { "enabled": false },
+  "storage": { "enabled": true },
   "edge_runtime": { "enabled": false },
-  "analytics": { "enabled": false }
+  "analytics": { "enabled": false },
+  "functions": { "email-attachments": { "verify_jwt": false } }
 }

@@ -78,6 +78,9 @@
 - The focused frontend check confirmed rejection of the original URL and acceptance of the valid test link. The server remains stricter for some browser-parseable URLs, including port zero. The frontend handles the server's validation error and allows correction without advancing the email.
 - Dual-role Check currently requires a separate Builder. Alternative copy reviewers and replacement of disabled contributors whose duties already produced evidence await policy decisions. The existing fail-closed rules remain in effect.
 
+## Sprint 4 backend
+
+- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, frontend integration, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
 ## Sprint 4 feature completion review
 
 - The dashboard now applies stage and status filters on the current scoped email query and resets its cursor on filter changes. It shows exact visible, in-progress, awaiting-review and on-hold counts using authenticated PostgREST HEAD requests with the same scope. Existing live workflow handoffs and deadlines remain visible, and scope rechecks refresh both rows and counts. Email details and paginated history use the existing Sprint 3 contract. [Dashboard](../src/features/work/Records.tsx) · [Workflow contract](SPRINT_3_BACKEND_CONTRACT.md)
@@ -90,11 +93,11 @@
 | US-03, US-13, US-17 | Scoped dashboard, stage, next action, deadlines and combined filters verified in isolated local Auth/PostgREST and browser checks. |
 | US-04–07 | Existing Sprint 2 development acceptance covers managed records, drafts and scoped assignments. |
 | US-08–12, US-14–15, US-19 | Existing Sprint 3 development acceptance covers production workflow, handoff and immutable history. Dual-role Check, alternative copy review and recovery for disabled contributors with recorded evidence remain deferred. |
-| US-16 | T08 blocked by the D09 attachment-policy decision. File types, size, retention, cleanup and download rules require approval before the private Storage contract or real upload/download tests. |
-| US-18 | Search under T09 awaits D02 approval of campaign/flow and email search semantics. |
-| US-20 | T10 awaits D01 manager scope and D03 archive lifecycle approval. Existing ordinary visibility still applies to deployed work. |
+| US-16 | D09 attachment policy approved. Backend implemented, with isolated API and handler evidence. Full Storage/Edge Runtime and frontend integration remain pending. |
+| US-18 | D02 approved. Scoped flow and email search backend implemented and tested. Search UI integration remains pending. |
+| US-20 | D01/D03 approved. Archive/restore backend and scope tested. Archive UI integration remains pending. |
 
-Sprint 5 readiness and feature freeze depend on approving and integrating the remaining features or recording stakeholder-approved release deferrals, followed by independent integration acceptance. Hosted release gates remain open.
+Sprint 5 readiness and feature freeze depend on integrating the remaining features or recording stakeholder-approved release deferrals, followed by independent integration acceptance. Hosted release gates remain open.
 
 ## Historical Sprint 1 implementation and verification
 
