@@ -80,7 +80,13 @@
 
 ## Sprint 4 backend
 
-- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. The frontend is merged in PR #38. Independent integration acceptance and hosted release gates remain pending. Isolated real Storage and Edge Runtime verification passed as recorded below. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+
+### Sprint 4 Storage and Edge Runtime verification
+
+- Reviewed backend PR #36 at main `92a0ebb`. Its three main CI jobs passed. A separate, loopback-only Supabase CLI 3.5.0 stack on a standard GitHub-hosted runner replayed the canonical migrations, exercised real Auth, PostgreSQL, PostgREST, Storage and Edge Runtime, and removed the temporary stack. The run logged 44 passing assertions using synthetic users and files. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47672139819) · [Live verification run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533) · [Sanitized evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533/artifacts/15997193468)
+- Assignee and managing Strategist uploads, byte-for-byte authenticated download, spoofed PDF, mismatched extension, oversize rejection, same-token revocation and reassignment, archive visibility and restore, retention of finalized files, and protected abandoned-object cleanup passed. Direct Storage read, signing, arbitrary upload and overwrite were denied. Direct deletion had no effect. The invalid uploads left no attachment records.
+- Codex Cloud could not start the stack. Its Docker daemon received HTTP 403 from Public ECR and Docker Hub. GHCR downloads reached layer registration but exhausted Docker storage. The runner supplied the live verification without hosted credentials. Hosted release acceptance, cleanup scheduling and independent integration acceptance stay open.
 
 ## Sprint 4 feature completion review
 
@@ -94,11 +100,11 @@
 | US-03, US-13, US-17 | Scoped dashboard, stage, next action, deadlines and combined filters verified in isolated local Auth/PostgREST and browser checks. |
 | US-04–07 | Existing Sprint 2 development acceptance covers managed records, drafts and scoped assignments. |
 | US-08–12, US-14–15, US-19 | Existing Sprint 3 development acceptance covers production workflow, handoff and immutable history. Dual-role Check, alternative copy review and recovery for disabled contributors with recorded evidence remain deferred. |
-| US-16 | D09 attachment policy approved. Frontend uses the authenticated attachment gateway for listings, uploads and downloads. Mocked browser coverage and isolated API/handler evidence are available. Full Storage and Edge Runtime integration remain pending. |
+| US-16 | D09 attachment policy approved. Frontend uses the authenticated attachment gateway for listings, uploads and downloads. Mocked browser coverage and isolated API/handler evidence are available. All 44 isolated real Storage and Edge Runtime assertions passed. Independent end-to-end frontend review remains pending. |
 | US-18 | D02 approved. Scoped literal flow and email search is integrated and tested with UUID paging. Flow results open scoped work in the dashboard. |
 | US-20 | D01/D03 approved. Managing Strategist views and version-checked archive/restore controls reuse the email workspace and history. Browser coverage includes stale versions and same-session loss of assignee access. |
 
-Sprint 5 readiness and feature freeze depend on independent integration acceptance, including real Storage and Edge Runtime verification. Hosted release gates remain open.
+Sprint 5 readiness and feature freeze depend on independent integration acceptance. Real Storage and Edge Runtime verification has passed in isolation. Hosted release gates remain open.
 
 ## Historical Sprint 1 implementation and verification
 
@@ -136,7 +142,7 @@ Sprint 5 readiness and feature freeze depend on independent integration acceptan
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Review Sprint 4 integration and verify real private Storage and Edge Runtime behavior before feature freeze.
+- Review merged Sprint 4 frontend integration before feature freeze using the verified real Storage and Edge Runtime evidence.
 
 ## Sprint history
 
@@ -146,5 +152,5 @@ Sprint 5 readiness and feature freeze depend on independent integration acceptan
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
 | 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Live scoped dashboard and hosted release evidence |
 | 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
-| 4 | Dashboard, search, archive and attachment UI ready for review | [Sprint 4 review](#sprint-4-feature-completion-review) | Real Storage and Edge verification and independent integration acceptance |
+| 4 | Dashboard, search, archive and attachment UI merged | [Sprint 4 review](#sprint-4-feature-completion-review) | Independent integration acceptance and hosted release gates |
 | 5–6 | Pending | — | See backlog dependencies |
