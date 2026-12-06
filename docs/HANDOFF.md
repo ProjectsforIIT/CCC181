@@ -142,7 +142,7 @@ Sprint 5 readiness and feature freeze depend on independent integration acceptan
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Review Sprint 4 integration and verify real private Storage and Edge Runtime behavior before feature freeze.
+- Review merged Sprint 4 frontend integration before feature freeze using the verified real Storage and Edge Runtime evidence.
 
 ## Sprint history
 
@@ -152,5 +152,5 @@ Sprint 5 readiness and feature freeze depend on independent integration acceptan
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
 | 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Live scoped dashboard and hosted release evidence |
 | 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
-| 4 | Dashboard, search, archive and attachment UI ready for review | [Sprint 4 review](#sprint-4-feature-completion-review) | Real Storage and Edge verification and independent integration acceptance |
+| 4 | Dashboard, search, archive and attachment UI merged | [Sprint 4 review](#sprint-4-feature-completion-review) | Independent integration acceptance and hosted release gates |
 | 5–6 | Pending | — | See backlog dependencies |
