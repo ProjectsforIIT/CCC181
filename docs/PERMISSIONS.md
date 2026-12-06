@@ -1,6 +1,6 @@
 # Permissions — RBAC + Row Level Security
 
-**Baseline:** Admin and Strategist are system access roles; Copywriter, Designer, Design Approver and Builder are per-email assignments. D05 and draft-duty D08 are approved for Sprint 2. D01, D03 and D04 still limit access expansion. Agile US-02/US-07 govern the implemented scope. Expanded BPMD FR-02 and FR-21/AC-21 are outside the approved Sprint 2 scope.
+**Baseline:** Admin and Strategist are system access roles; Copywriter, Designer, Design Approver and Builder are per-email assignments. D05 and draft-duty D08 are approved for Sprint 2. D01 and D03 still limit access expansion. Agile US-02/US-07 govern the implemented scope. Expanded BPMD FR-02 and FR-21/AC-21 are outside the approved Sprint 2 scope.
 
 ## Matrix
 A = Admin; S = managing Strategist for the target brand; C = assigned Copywriter; D = assigned Designer; P = assigned Design Approver; B = assigned Builder. All must have active staff profile and valid session. A user holding more than one eligible role is subject to all separation-of-duty rules; no generic admin override.
@@ -20,13 +20,13 @@ A = Admin; S = managing Strategist for the target brand; C = assigned Copywriter
 | Review design at Design Approval | No* | No* | No | No | Yes** | No |
 | Record client decision | No* | Yes | No | No | No | No |
 | Complete build / record deployment | No* | No* | No | No | No | Yes |
-| Record build check | D04 | D04 | D04 | D04 | D04 | Proposed D04 |
+| Record build Check | No* | Yes, with distinct Builder | No | No | No | No |
 | Upload scoped attachments | No* | Yes | Yes | Yes | Yes | Yes |
 | Search/filter scoped work | No* | Yes | Yes | Yes | Yes | Yes |
 | View completed/archived managerial list; archive/restore | No* | Proposed D01/D03 | No | No | No | No |
 | Edit/delete audit or approval history directly | No | No | No | No | No | No |
 
-* May act only with separately authorized role or per-email duty. ** Never same person as designer or reviewed design submitter. Completed, unarchived work retains its ordinary email scope. Archived reads and the authorized restore command await D01/D03. Deny workflow changes and attachment uploads on archived records. D04 leaves all Check grants closed until the actor is approved. D07 leaves copy self-review closed pending a decision.
+* May act only with separately authorized role or per-email duty. ** Never same person as designer or reviewed design submitter. Completed, unarchived work retains its ordinary email scope. Archived reads and the authorized restore command await D01/D03. Deny workflow changes and attachment uploads on archived records. D04 assigns Check to the managing Strategist. The backend fails closed for overlapping Strategist and Builder identities pending a dual-role policy. D07 denies copy self-review.
 
 ## Policy semantics
 - Anonymous users: no application data, no file listing/read, no protected RPC execution. Deny by default on each table; grant only required privileges.
