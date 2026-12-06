@@ -80,12 +80,13 @@
 
 ## Sprint 4 backend
 
-- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, frontend integration, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+
 ## Sprint 4 feature completion review
 
 - The dashboard now applies stage and status filters on the current scoped email query and resets its cursor on filter changes. It shows exact visible, in-progress, awaiting-review and on-hold counts using authenticated PostgREST HEAD requests with the same scope. Existing live workflow handoffs and deadlines remain visible, and scope rechecks refresh both rows and counts. Email details and paginated history use the existing Sprint 3 contract. [Dashboard](../src/features/work/Records.tsx) · [Workflow contract](SPRINT_3_BACKEND_CONTRACT.md)
 - Disposable local Supabase Auth and PostgREST verification covered two Strategists, assigned staff and an unassigned employee. It confirmed anonymous count denial, cross-scope zero counts, combined filters, actionable and waiting rows, and row/count eviction after reassignment on the original staff token. Synthetic fixtures were cleaned up. The isolated PostgREST CI test repeats filtered count denial and same-token revocation. [API tests](../supabase/tests/sprint_2_backend.test.cjs)
-- Lint, typecheck, production build, 8 unit tests and 29 mocked browser tests passed locally. The new browser case covers filtering, paging reset, mobile layout and refreshed counts after reassignment. Independent integration review remains required before feature freeze. [Browser tests](../tests/auth.spec.ts)
+- Lint, typecheck, production build, 8 unit tests and 34 mocked browser tests passed locally. Sprint 4 cases cover filtering, cursor reset, mobile layout, scope changes, literal search, versioned archive/restore, file validation, authenticated downloads and finalized-list checks before retrying uncertain uploads. Independent integration review remains required before feature freeze. [Browser tests](../tests/auth.spec.ts)
 
 | Stories | Sprint 4 evidence or remaining dependency |
 |---|---|
@@ -93,11 +94,11 @@
 | US-03, US-13, US-17 | Scoped dashboard, stage, next action, deadlines and combined filters verified in isolated local Auth/PostgREST and browser checks. |
 | US-04–07 | Existing Sprint 2 development acceptance covers managed records, drafts and scoped assignments. |
 | US-08–12, US-14–15, US-19 | Existing Sprint 3 development acceptance covers production workflow, handoff and immutable history. Dual-role Check, alternative copy review and recovery for disabled contributors with recorded evidence remain deferred. |
-| US-16 | D09 attachment policy approved. Backend implemented, with isolated API and handler evidence. Full Storage/Edge Runtime and frontend integration remain pending. |
-| US-18 | D02 approved. Scoped flow and email search backend implemented and tested. Search UI integration remains pending. |
-| US-20 | D01/D03 approved. Archive/restore backend and scope tested. Archive UI integration remains pending. |
+| US-16 | D09 attachment policy approved. Frontend uses the authenticated attachment gateway for listings, uploads and downloads. Mocked browser coverage and isolated API/handler evidence are available. Full Storage and Edge Runtime integration remain pending. |
+| US-18 | D02 approved. Scoped literal flow and email search is integrated and tested with UUID paging. Flow results open scoped work in the dashboard. |
+| US-20 | D01/D03 approved. Managing Strategist views and version-checked archive/restore controls reuse the email workspace and history. Browser coverage includes stale versions and same-session loss of assignee access. |
 
-Sprint 5 readiness and feature freeze depend on integrating the remaining features or recording stakeholder-approved release deferrals, followed by independent integration acceptance. Hosted release gates remain open.
+Sprint 5 readiness and feature freeze depend on independent integration acceptance, including real Storage and Edge Runtime verification. Hosted release gates remain open.
 
 ## Historical Sprint 1 implementation and verification
 
@@ -135,7 +136,7 @@ Sprint 5 readiness and feature freeze depend on integrating the remaining featur
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Resolve D01/D02/D03 and the D09 attachment policy, or record stakeholder-approved scope deferrals, before independent Sprint 4 acceptance and feature freeze.
+- Review Sprint 4 integration and verify real private Storage and Edge Runtime behavior before feature freeze.
 
 ## Sprint history
 
@@ -145,5 +146,5 @@ Sprint 5 readiness and feature freeze depend on integrating the remaining featur
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
 | 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Live scoped dashboard and hosted release evidence |
 | 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
-| 4 | Dashboard filters and counts ready for independent review | [Sprint 4 review](#sprint-4-feature-completion-review) | Attachment, search and archive approvals; independent integration acceptance |
+| 4 | Dashboard, search, archive and attachment UI ready for review | [Sprint 4 review](#sprint-4-feature-completion-review) | Real Storage and Edge verification and independent integration acceptance |
 | 5–6 | Pending | — | See backlog dependencies |
