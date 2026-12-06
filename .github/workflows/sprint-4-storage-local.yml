@@ -8,6 +8,7 @@ on:
       - supabase/functions/email-attachments/**
       - supabase/migrations/**
       - supabase/config.jsonc
+      - tests/sprint-5-live.mjs
 
 permissions:
   contents: read
@@ -25,7 +26,11 @@ jobs:
           node-version-file: .node-version
       - name: Install pinned Supabase CLI
         run: npm install --prefix "$RUNNER_TEMP/jh-storage-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
-      - name: Verify real Auth, Storage and Edge Runtime
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify real Auth, Storage, Edge Runtime and Chromium
+        env:
+          JH_VERIFY_LIVE_BROWSER: "1"
         run: python3 -B supabase/tests/sprint_4_storage_live.py
       - name: Retain sanitized evidence
         if: always()

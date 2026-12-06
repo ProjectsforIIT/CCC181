@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
 import tempfile
 import traceback
 from urllib.error import HTTPError
@@ -52,6 +53,7 @@ def request(key, method, path, data=None, token=None, mime=None, extra=None):
 
 def matrix(pg, anon, service, cleanup_key, evidence):
     completed = []
+    browser_accounts = {}
 
     def check(label, response, allowed, condition=True):
         if response[0] not in allowed or not condition:
@@ -75,6 +77,8 @@ def matrix(pg, anon, service, cleanup_key, evidence):
         uid = str(UUID(json.loads(check(f"create {name}", created, (200, 201)))["id"]))
         psql(pg, f"insert into public.profiles(id,display_name,active) values ('{uid}','Synthetic',true)")
         token = request(anon, "POST", "/auth/v1/token?grant_type=password", {"email": email, "password": password})
+        if os.getenv("JH_VERIFY_LIVE_BROWSER") == "1" and name in {"worker", "outsider"}:
+            browser_accounts[name] = {"email": email, "password": password}
         return uid, json.loads(check(f"sign in {name}", token, (200,)))["access_token"]
 
     manager_id, manager = fixture("manager")
@@ -164,6 +168,31 @@ def matrix(pg, anon, service, cleanup_key, evidence):
     check("aged finalized object survives cleanup", download(manager, manage_file), (200,))
     check("abandoned object removed from Storage catalog", (200, b""), (200,), psql(pg,
           f"select count(*) from storage.objects where bucket_id='{BUCKET}' and name='{orphan}'").strip() == "0")
+
+
+    if browser_accounts:
+        title = "Sprint 5 assigned email"
+        row = json.loads(rpc(manager, "create_email", {"p_flow": flow["id"], "p_title": title})[1])
+        browser_email = str(UUID(row["id"]))
+        if rpc(manager, "set_email_assignment", {
+            "p_email": browser_email, "p_expected_version": 0, "p_user": worker_id, "p_duty": "builder",
+        })[0] != 200:
+            raise VerificationError("Could not assign the live browser fixture.")
+        payload = dict(browser_accounts, title=title, emailId=browser_email, publishableKey=anon)
+        result = subprocess.run(
+            ["node", "tests/sprint-5-live.mjs"], cwd=ROOT, input=json.dumps(payload), text=True,
+            env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]},
+            capture_output=True, timeout=90, check=False,
+        )
+        if result.returncode:
+            phase = re.search(r"(?m)^Browser verification failed during: [a-zA-Z ]+$", result.stderr)
+            raise VerificationError(phase[0] if phase else "The live browser verification failed.")
+        write_evidence(evidence, "browser.json", {
+            "real_auth_and_scoped_dashboard": "passed",
+            "edge_storage_round_trip": "passed",
+            "same_browser_account_switch_and_deep_link": "passed",
+        })
+        print("PASS: real browser Auth, scoped dashboard, Edge/Storage round trip, and account switch", flush=True)
 
 
 def main():
