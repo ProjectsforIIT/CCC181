@@ -23,10 +23,10 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Accepted for development | PR #33 resolves D07. The direct authenticated API rejects malformed links with unchanged state, version, evidence and history. |
 | T06 | 3 | Client approval, build/check/deployment US11–12/15 | A/C | Accepted for development | Mocked browser cases cover client hold and revision, fresh review, build correction, passing Check and deployment confirmation. |
 | T07 | 3 | Handoff + status/next action/history recording US13–14/19 | B/C | Accepted for development | Mocked browser cases cover scoped next actions, history paging, stale versions and identical-request retry. Scoped handoffs and combined history verified against isolated PostgREST. |
-| T08 | 4 | Private attachment handling US16 | A/C | Backend and frontend merged; independent review pending | D09 attachment scope approved. Mocked frontend and isolated API/handler checks passed. All 44 isolated real Auth, Storage and Edge Runtime assertions passed. Hosted cleanup scheduling remains open. [Live evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533) |
-| T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Dashboard merged; search frontend merged; independent review pending | Scoped filters, counts, literal search, UUID paging and flow navigation verified. Independent integration remains pending. |
-| T10 | 4 | Completed/archive view US20 | B/A | Backend and frontend merged; independent review pending | D01/D03 approved. Isolated API and mocked frontend tests cover scoped visibility, version conflicts, retained history, and restore to completed. |
-| T11 | 5 | Full functional/security/integration/UAT, fixes | All | Backlog | Actual report + decision |
+| T08 | 4 | Private attachment handling US16 | A/C | Accepted for development | D09 attachment scope approved. Mocked frontend and isolated API/handler checks passed. All 44 isolated real Auth, Storage and Edge Runtime assertions passed. Hosted cleanup scheduling remains open. [Live evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533) |
+| T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Accepted for development | Scoped filters, counts, literal search, UUID paging and flow navigation verified. Independent development acceptance is recorded in HANDOFF. |
+| T10 | 4 | Completed/archive view US20 | B/A | Accepted for development | D01/D03 approved. Isolated API and mocked frontend tests cover scoped visibility, version conflicts, retained history, and restore to completed. |
+| T11 | 5 | Full functional/security/integration/UAT, fixes | All | Ready to begin after Sprint 4 feature freeze | Actual report + decision |
 | T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
 
 ## Delivery and handover dependencies
@@ -63,6 +63,8 @@ Read WORKFLOW, PERMISSIONS, DATABASE, TESTING AC08–15/SEC. Implement transacti
 Read REQUIREMENTS US13/16–20, DATABASE, PERMISSIONS, TESTING relevant cases. Finish scoped dashboard, search/filter, deadline/next-action, private attachments and history. Implement authorized completed/archive view only under D01/D03. Integrate all features, run regression checks. No unapproved integrations or UI polish beyond usable baseline. Exit: all 20 stories implemented or explicitly blocked; freeze feature work, record gaps and release impact.
 
 ### Sprint 5 — Day 6: validation
+
+Sprint 4 is frozen at main `3da0442`. Sprint 5 verification and UAT may begin. Hosted release gates, cleanup scheduling and deferred workflow policies remain open.
 Read TESTING, PERMISSIONS, WORKFLOW, HANDOFF. Run full AC/SEC suites, lint/typecheck/build and E2E on isolated environment. Include direct API/Storage, cross-user, revoked access, concurrency, stale reviews, data isolation and recovery prerequisites. Conduct stakeholder UAT if available; never fabricate sign-off. Fix critical/high defects, add regressions, create docs/TEST_REPORT.md with actual results and release recommendation. Exit: release candidate only if critical tests pass and scope decisions resolved; otherwise staging only.
 
 ### Sprint 6 — Day 7: deployment/turnover
