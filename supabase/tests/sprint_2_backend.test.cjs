@@ -296,4 +296,101 @@ test('Sprint 2 core records and duties through PostgREST', { timeout: 60000 }, a
     expect(await assign(owner, email.id, email.version, 'builder', worker.id), 403, '42501')
     assert.deepEqual(await list(other.token, 'emails'), [{ id: foreign.id }])
   })
+  await t.test('Sprint 3 workflow evidence, live actors, revisions, concurrency and rollback', async () => {
+    const writer = await provision(db, secret, 'workflow-writer')
+    const designer = await provision(db, secret, 'workflow-designer')
+    const reviewer = await provision(db, secret, 'workflow-reviewer')
+    const builder = await provision(db, secret, 'workflow-builder')
+    let draft = expect(await rpc(other.token, 'create_email', { p_flow: otherFlow.id, p_title: 'Workflow' }), 200)
+    draft = expect(await rpc(other.token, 'update_email_draft', {
+      p_email: draft.id, p_expected_version: draft.version, p_title: 'Workflow', p_brief: 'Brief',
+    }), 200)
+    for (const [duty, staff] of Object.entries({ copywriter: other, designer, design_approver: reviewer, builder })) {
+      draft = expect(await assign(other, draft.id, draft.version, duty, staff.id), 200)
+    }
+    const body = (action, fields) => ({
+      p_email: draft.id, p_expected_version: draft.version, p_request_id: randomUUID(), p_action: action, ...fields,
+    })
+    const send = (actor, args) => rpc(actor?.token, 'transition_email', args)
+    const run = async (actor, action, fields) => {
+      const row = expect(await send(actor, body(action, fields)), 200)
+      draft.version = row.version
+      return row
+    }
+    const denied = await send(undefined, body('start_copy'))
+    assert.ok([401, 404].includes(denied.status))
+    expect(await send(writer, body('start_copy')), 403, '42501')
+
+    // Self-review is denied using persisted submission authorship.
+    const self = draft
+    await run(other, 'start_copy')
+    const ownCopy = await run(other, 'submit_copy', { p_evidence: 'Own draft' })
+    expect(await send(other, body('approve_copy', { p_evidence_version: ownCopy.version })), 403, '42501')
+    expect(await assign(other, self.id, self.version, 'copywriter', writer.id), 409, 'PT409')
+
+    draft = expect(await rpc(other.token, 'create_email', { p_flow: otherFlow.id, p_title: 'Second workflow' }), 200)
+    draft = expect(await rpc(other.token, 'update_email_draft', {
+      p_email: draft.id, p_expected_version: 0, p_title: 'Second workflow', p_brief: 'Brief',
+    }), 200)
+    for (const [duty, staff] of Object.entries({ copywriter: writer, designer, design_approver: reviewer, builder: other })) {
+      draft = expect(await assign(other, draft.id, draft.version, duty, staff.id), 200)
+    }
+    const start = body('start_copy')
+    const competingStart = body('start_copy')
+    const [a, b] = await Promise.all([send(other, start), send(other, competingStart)])
+    assert.deepEqual([a.status, b.status].sort(), [200, 409])
+    const [receipt, acceptedRequest] = a.status === 200 ? [a, start] : [b, competingStart]
+    assert.deepEqual(await send(other, acceptedRequest), receipt)
+    expect(await send(other, { ...acceptedRequest, p_evidence: 'Mismatch' }), 409, 'PT409')
+    draft.version = (a.status === 200 ? a : b).data.version
+    const copy = await run(writer, 'submit_copy', { p_evidence: 'Approved copy' })
+    expect(await send(other, body('approve_copy', { p_evidence_version: copy.version - 1 })), 409, 'PT409')
+    await run(other, 'request_copy_revision', { p_evidence_version: copy.version, p_evidence: 'Clarify' })
+    const copy2 = await run(writer, 'submit_copy', { p_evidence: 'Revised copy' })
+    await run(other, 'approve_copy', { p_evidence_version: copy2.version })
+    expect(await send(designer, body('submit_design', { p_evidence: 'http://example.test' })), 400, '22023')
+    const design = await run(designer, 'submit_design', { p_evidence: 'https://example.test/design' })
+    await run(reviewer, 'approve_design', { p_evidence_version: design.version })
+    await run(other, 'record_client_pending', { p_evidence_version: design.version })
+    await run(other, 'record_client_revision', { p_evidence_version: design.version, p_evidence: 'Change layout' })
+    expect(await send(other, body('record_client_approval', { p_evidence_version: design.version })), 409, 'PT409')
+    const design2 = await run(designer, 'submit_design', { p_evidence: 'https://example.test/revised' })
+    await run(reviewer, 'approve_design', { p_evidence_version: design2.version })
+    expect(await send(other, body('record_client_approval', { p_evidence_version: design2.version })), 409, 'PT409')
+    draft = expect(await assign(other, draft.id, draft.version, 'builder', builder.id), 200)
+    await run(other, 'record_client_approval', { p_evidence_version: design2.version })
+    await run(builder, 'complete_build')
+    expect(await send(builder, body('pass_check', { p_confirmed: true })), 403, '42501')
+    expect(await send(other, body('pass_check')), 400, '22023')
+    await run(other, 'fail_check', { p_evidence: 'Correct spacing' })
+    expect(await send(other, body('pass_check', { p_confirmed: true })), 409, 'PT409')
+    await run(builder, 'complete_build')
+    await run(other, 'pass_check', { p_confirmed: true })
+    const pending = await run(builder, 'record_deployment_pending')
+    const auditPath = '/email_workflow_events?email_id=eq.' + draft.id
+    expect(await request(auditPath, { token: builder.token, method: 'PATCH', body: { evidence: 'edit' } }), 403, '42501')
+    expect(await request('/emails?id=eq.' + draft.id, { token: other.token, method: 'PATCH', body: { stage: 'brief' } }), 403, '42501')
+    const deploy = body('record_deployed', { p_confirmed: true })
+    // Force a failure after the state update, while attempting to insert the audit receipt.
+    await db.query(`
+      create function work_private.test_reject_receipt() returns trigger language plpgsql as $$
+      begin raise exception 'Synthetic audit failure' using errcode = '23514'; end;
+      $$;
+      create trigger test_reject_receipt before insert on public.email_workflow_events
+          for each row execute function work_private.test_reject_receipt();
+    `)
+    expect(await send(builder, deploy), 400, '23514')
+    await db.query('drop trigger test_reject_receipt on public.email_workflow_events; drop function work_private.test_reject_receipt()')
+    const unchanged = expect(await request('/emails?id=eq.' + draft.id, { token: builder.token }), 200)
+    assert.equal(unchanged[0].version, pending.version)
+    const deployed = expect(await send(builder, deploy), 200)
+    const history = expect(await rpc(builder.token, 'email_history', { p_email: draft.id, p_limit: 2 }), 200)
+    assert.deepEqual(history.map(event => event.version), [deployed.version, pending.version])
+    assert.deepEqual(expect(await rpc(builder.token, 'email_workflow_next', { p_email: draft.id }), 200), [{ next_user_id: null }])
+    assert.deepEqual(expect(await rpc(inactive.token, 'email_history', { p_email: draft.id }), 200), [])
+    await db.query('update public.profiles set active=false where id=$1', [builder.id])
+    expect(await send(builder, deploy), 403, '42501')
+    assert.deepEqual(expect(await request(auditPath, { token: builder.token }), 200), [])
+  })
+
 })
