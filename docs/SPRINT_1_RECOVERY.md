@@ -1,6 +1,6 @@
 # Sprint 1 recovery and Sprint 2 blocker audit
 
-**3 December 2026.** Reviewed the working tree at `206180a`, including the existing uncommitted Sprint 2 shell. Recommendations require review before implementation. This audit made no database changes and inspected no hosted project.
+**3 December 2026.** Reviewed the working tree at `206180a`, including the existing uncommitted Sprint 2 shell. Recommendations require review before implementation. This audit made no database changes and inspected no hosted project. The findings and restart criteria below are historical. Sprint 1 subsequently received conditional development acceptance, D05/D07/D08 were approved for Sprint 2, and T03/T04 backend implementation is complete in PR #28. Independent review, frontend integration and hosted release gates remain pending. [Current handoff](HANDOFF.md#sprint-2-backend-and-development-acceptance)
 
 ## Findings and missing prerequisites
 

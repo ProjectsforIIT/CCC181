@@ -1,6 +1,6 @@
 # Seven-day backlog and sprint prompts
 
-**Status:** Sprint 0 documentation review is complete. The Sprint 1 local shell builds. Identity, private repository, and hosted staging gates remain open. Sprint 2–6 work is planned. The original Agile plan uses Scrum and a three-week first sprint. This compressed plan is proposed in response to the new seven-day target. Confirm team availability and use parallel workstreams after shared contracts are stable.
+**Status:** Sprint 0 documentation review is complete. Sprint 1 has conditional development acceptance based on verified isolated identity evidence. Private repository, hosted staging, email delivery, operational acceptance and scoped dashboard evidence remain open. Sprint 2 backend is in review. The original Agile plan uses Scrum and a three-week first sprint. This compressed plan is proposed in response to the new seven-day target. Confirm team availability and use parallel workstreams after shared contracts are stable.
 
 ## Team ownership
 
@@ -15,11 +15,11 @@ All contribute to tests/documentation; redistribute according to actual availabi
 ## Backlog
 | ID | Sprint | Task / story IDs | Owner | Status | Exit evidence |
 |---|---|---|---|---|---|
-| T00 | 0 | Validate baseline, decisions D01–D09, target stack, contracts | All | Source and contract review complete; approval pending | [Handoff](HANDOFF.md); decisions and owner confirmation pending |
+| T00 | 0 | Validate baseline, decisions D01–D09, target stack, contracts | All | Source and contract review complete; open decisions tracked | [Handoff](HANDOFF.md); see the [decision register](REQUIREMENTS.md#decision-register) for approved and open scope |
 | T01 | 1 | Scaffold repo, UI shell, CI, staging | B/C | Local shell built; hosted staging blocked | Local CI commands and Pages artifact verified. D09 placement, approved private destination and verified staging access remain open. See [handoff](HANDOFF.md). |
 | T02 | 1 | Auth, profiles, roles, RLS foundation, Admin invite/access US01–03 | A | Migration 1 accepted. Migration 2, lifecycle frontend, and security corrections merged. Corrected isolated live run passed. Hosted acceptance pending. | The fresh Migration 1 replay matched the catalog, all 69 live assertions, and generated types. Migration 2 passed Edge and local PostgreSQL security checks. Mocked frontend coverage includes callback session switches, rejected sessions, missing MFA factors, and selection among existing factors. PR #24 adds credential-free SQL CI and live runner coverage for callback isolation and operator-approved factor recovery. Independent artifact inspection confirmed all 112 assertions passed, including callback isolation, pending-invitation recovery, and approved-factor enforcement. It also confirmed successful cleanup. Hosted staging and mail, operational approvals, and scoped dashboard evidence remain open. [Corrected live run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601) [Runner plan](MIGRATION_2_LIVE_VERIFICATION.md) · [Verified replay](https://github.com/ProjectsforIIT/CCC181/actions/runs/47193874963/artifacts/15770025340) · [Migration 2 implementation](MIGRATION_2_IDENTITY_LIFECYCLE.md) |
-| T03 | 2 | Brand/flow/email schema + CRUD US04–05 | A/B | Blocked | Sprint 1 live identity and RLS gate and D05 brand scope. Scoped CRUD and FK tests pending. |
-| T04 | 2 | Brief/deadline/assignments US06–07 | A/C | Workspace shell verified, backend blocked | Mocked browser test covers the placeholder workspace. T03 plus D07 validation and D08 reassignment rules. Conflict and scoped assignment tests pending. |
+| T03 | 2 | Brand/flow/email schema and management US04–05 | A/B | Backend implemented; independent review pending | D05 approved. Isolated PostgREST scope/grants, parent integrity and version tests passed. Frontend integration pending. |
+| T04 | 2 | Brief/deadline/assignments US06–07 | A/C | Backend implemented; independent review pending | D07/D08 approved. Isolated scope, deadline/brief, conflict, concurrency, audit and same-token revocation tests passed. Workspace integration pending. |
 | T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Backlog | Transition and race tests |
 | T06 | 3 | Client approval, build/check/deployment US11–12/15 | A/C | Backlog | Approval gates and pending retry |
 | T07 | 3 | Handoff + status/next action/history recording US13–14/19 | B/C | Backlog | Next-user task and atomic event |
@@ -33,13 +33,13 @@ All contribute to tests/documentation; redistribute according to actual availabi
 
 - D09 remains open for separate hosted synthetic staging, legacy cutover, company production ownership and billing, privileged account provisioning, and operational handover. Use the [production handover checklist](DEPLOYMENT.md#8-production-handover-checklist) as the T12 acceptance evidence, including restore testing, developer access removal, and company sign-off.
 - Agent 1 owns backend security and the canonical migration sequence. Agent 2 owns frontend and UI/UX. Agent 3 coordinates workflow integration, testing, CI/CD, staging, and deployment. The proposed company operators take over production after acceptance under the one-time sale agreement.
-- Continue local setup with the pinned CLI and tracked config on a Docker host with adequate storage. The Codex Cloud storage blocker leaves local identity and RLS testing pending. Keep Sprint 2 backend work gated.
+- Continue local setup with the pinned CLI and tracked config on a Docker host with adequate storage. The verified isolated runner satisfies the Sprint 1 development prerequisite. Full hosted acceptance remains a release gate.
 
 ## Dependencies
 
-- Review the [Sprint 1 recovery audit](SPRINT_1_RECOVERY.md) before implementation. T02 requires reproducible migrations and real identity and authorization checks. T03–T04 remain gated by that evidence and D05/D07/D08. Keep the existing email workspace shell.
+- T03–T04 use the accepted Sprint 1 identity baseline and approved [D05/D07/D08 decisions](SPRINT_2_DECISIONS.md). Keep the existing email workspace shell for frontend integration.
 - Foundation layout (T01) depends on the D09 repository decision. Auth and protected database operations (T02) depend on the identity/permission contract. Route shared SQL work through Agent 1. Agree on typed fixtures before UI work runs alongside backend work.
-- Core records (T03–T04) follow the foundation gate and applicable D05/D07/D08 decisions.
+- T03 precedes T04. After independent review of PR #28, use the [Sprint 2 frontend contract](SPRINT_2_BACKEND_CONTRACT.md) for forms and scoped reads.
 - Workflow (T05–T07) follows a stable email/duty contract and applicable D04/D06–D08 decisions.
 - Supporting features (T08–T10) depend on approved scope/security contracts, plus D09 for assets, D02 for search, and D01/D03 for completed/archive behavior.
 - T11 verifies the integrated release scope. T12 depends on T11, recorded UAT/sign-off, verified recovery and release authorization.

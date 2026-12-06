@@ -6,7 +6,7 @@
 
 | Topic | Evidence reviewed | Draft contract and open decision |
 |---|---|---|
-| System access and assignment scope | Agile pp. 1, 3, 7–8, 10–11 limit Admin grants to Strategist access and put production duties on each email. The BPMD adds global production-role grants and brand-level assignments. The ERD pp. 1, 4–5 and Class Diagram pp. 1, 4–5 carry those changes as expanded FR-02 and FR-21/AC-21. The Activity and Sequence mappings (p. 3), System Architecture mapping (p. 3), Collaboration Diagram and Use Case Diagram depict task-level responsibilities. | Keep Agile per-email authority and the Designer/Design Approver separation. Global production grants and brand-team assignments are outside the draft MVP pending an explicit scope decision under D05. |
+| System access and assignment scope | Agile pp. 1, 3, 7–8, 10–11 limit Admin grants to Strategist access and put production duties on each email. The BPMD adds global production-role grants and brand-level assignments. The ERD pp. 1, 4–5 and Class Diagram pp. 1, 4–5 carry those changes as expanded FR-02 and FR-21/AC-21. The Activity and Sequence mappings (p. 3), System Architecture mapping (p. 3), Collaboration Diagram and Use Case Diagram depict task-level responsibilities. | Keep Agile per-email authority and the Designer/Design Approver separation. D05 keeps global production grants and brand-team assignments outside the approved Sprint 2 scope. |
 | Check and client feedback | Agile pp. 2–3, 12–13 require client approval before Build and completion before Check. Collaboration, Use Case, BPMD, Activity and Sequence diagrams depict Builder performing Check. BPMD, Activity and Sequence show the failure/correction loop and a client hold until approval. ERD (p. 5) and Class Diagram (p. 5) flag Check ownership for confirmation. | D04 confirms Builder or independent review and Check evidence. D06 confirms what clears a client revision and whether changed work needs fresh internal approvals. |
 | Handoff and notification | Agile p. 13 allows notifying the next assignee **or** making the task available and requires a history entry. Collaboration depicts dashboard alerts; ERD p. 5 models notification records. | The draft uses the next assignee's actionable dashboard queue and protected history for US-14. |
 | Campaign, Manager and archive | Agile pp. 9, 14 use Campaign and Manager. The System Architecture mapping (p. 3) flags both terms. The Use Case Diagram and screen flow SCR-12 show a Strategist reference view. | Keep the brand → flow → email hierarchy. D01–D03 confirm search vocabulary, managerial scope and how records become archived or restored. |
@@ -43,7 +43,7 @@ The confirmed delivery model is a one-time software sale with development, testi
 
 ## MVP and deferred scope
 
-US-01–US-20 are the planned MVP. The Low ratings for US-17–US-20 are the original Agile priorities. Any delivery deferral needs a recorded scope decision. The draft defers expanded BPMD role grants and brand-level teams (FR-21/AC-21) pending D05. US-20 covers viewing and opening completed or archived work. Archive and restore mutations are proposed under D03.
+US-01–US-20 are the planned MVP. The Low ratings for US-17–US-20 are the original Agile priorities. Any delivery deferral needs a recorded scope decision. D05 defers expanded BPMD role grants and brand-level teams (FR-21/AC-21). US-20 covers viewing and opening completed or archived work. Archive and restore mutations are proposed under D03.
 
 ## Workflow baseline
 Brief → Copywriting → Copy Approval → Design → Design Approval → Client Approval → Build → Check → Deployment. Copy and design rejection return to corresponding author for revision and fresh review. Client approval is recorded by strategist; external communication is not integrated. Builder performs Klaviyo work externally and records outcomes. See WORKFLOW for proposed detailed state contract.
@@ -61,24 +61,24 @@ No numerical availability, load, response-time or recovery target is treated as 
 
 ## Decision register
 
-All entries are open. Owners below are proposed accountable roles pending team confirmation. A/B/C refer to the workstreams in [TASKS](TASKS.md#team-ownership).
-| ID | Decision and proposed disposition | Proposed owner / approver | Work gated |
+Entries remain open except for the scopes explicitly approved below. Owners below are proposed accountable roles pending team confirmation. A/B/C refer to the workstreams in [TASKS](TASKS.md#team-ownership).
+| ID | Decision and proposed disposition | Owner / approver | Affected work |
 |---|---|---|---|
 | D01 | Confirm who fulfills US-20 Manager. Propose Strategist within managed brands. | C / JH Studios product owner | T10 managerial visibility |
 | D02 | Confirm whether Campaign in US-18 means flow. Propose scoped flow and email title search. | B / product owner | T09 search semantics |
 | D03 | Confirm archive eligibility, visibility and restore. Propose scoped Strategist, deployed records only, preserved history. | A / product owner | T10 archive schema and lifecycle |
 | D04 | Confirm diagram-backed Builder as Check actor or require independent review. Confirm result evidence. The diagram-backed failure path returns to Build. | C / workflow owner | T06–T07 Check, Deployment and handoff |
-| D05 | Confirm strategist brand visibility, transfer and directory eligibility. Explicitly accept or defer BPMD expanded FR-02 and FR-21/AC-21. Draft uses Agile grants/duties, one managing Strategist per brand and a minimal staff directory. | A / product owner | T02 if system grants expand; T03–T10 resource scope |
+| D05 | **Approved for Sprint 2.** One managing Strategist per brand, per-email duties and necessary parent context. Brand transfer, expanded FR-02 and FR-21/AC-21 are outside this scope. | A / product stakeholder | T03–T04 scope |
 | D06 | Confirm client revision and later approval rules. BPMD and activity/sequence mappings keep work on hold and block Build. Determine whether approval of the same design may clear a revision request, or whether internal rework and fresh approvals are required. | C / workflow owner | T06 post-revision approval and rework |
-| D07 | Confirm required brief and evidence fields, due-date rules, assignment timing, compatible duties, and whether a Strategist who wrote copy can review it. Propose title and brief, optional deadline, evidence appropriate to each action, next active assignee on forward steps, and deny copy self-review pending confirmation. | C / workflow owner | T04–T07 validation, assignment and review rules |
-| D08 | Confirm reassignment eligibility (including inactive assignees), access to prior work, and post-approval changes. Propose audited reassignment and restrict material changes until authority and invalidation rules are agreed. | A / workflow owner | T04–T07 reassignment and approval validity |
+| D07 | **Approved for Sprint 2.** Flexible drafts, optional deadlines and strict handoff validation. Action-specific evidence rules and an alternative to copy self-review remain workflow decisions. | C / project stakeholder | T04 approved draft scope; T05–T07 workflow details |
+| D08 | **Approved for Sprint 2.** Audited future-duty reassignment, immediate assignment-derived access revocation and preserved authorship. Defer changes affecting submitted or approved work. | A / project stakeholder | T04 draft duties; T05–T07 future-stage rules |
 | D09 | **Open.** Confirm local Docker development and separate hosted synthetic staging, company-owned managed production, and legacy Express coexistence, staff/data cutover, and release scope. Approve hosting ownership and billing within the Supabase Free constraint, production Admin provisioning and SMTP, deployment and handover, asset retention, backup, recovery targets and rollback authority. The one-time sale and operational independence are confirmed requirements. Specific ownership and commercial arrangements await approval. | C / product and operational owners | T01–T02 foundation placement and identity transition, T08 attachment policies, T12 release and recovery |
 
 ### Approval checklist
 - Review the source reconciliation and agree whether to retain the Agile scope or approve the BPMD access and brand-team additions.
 - Confirm the foundation layout for the requested stack, the approach to the existing app and data, the schedule, workstream owners and the single migration owner. Resolve the relevant foundation decisions before dependent Sprint 1 work.
 - Review the proposed [schema](DATABASE.md), [workflow](WORKFLOW.md), [permission matrix](PERMISSIONS.md) and [acceptance tests](TESTING.md). Resolve or explicitly exclude any blocked scope with the product owner.
-- Record each decision ID, approved choice, named approver, date, affected work and verification. The user approved I1–I3 and part of D09 on 3 December 2026, covering unchanged legacy coexistence and disposable hosted synthetic testing subject to Free capacity. The [Migration 1 decision record](IDENTITY_MIGRATION_1.md#decision-record) lists the scope and verification gate. Other D09 items and D05, D07, and D08 remain open.
+- Record each decision ID, approved choice, named approver, date, affected work and verification. The user approved I1–I3 and part of D09 on 3 December 2026, covering unchanged legacy coexistence and disposable hosted synthetic testing subject to Free capacity. The [Migration 1 decision record](IDENTITY_MIGRATION_1.md#decision-record) lists the scope and verification gate. The project stakeholder approved D05, D07 and D08 for Sprint 2 on 4 December 2026. See the [approval and verification record](SPRINT_2_DECISIONS.md). Other D09 items remain open.
 
 
 ## Outside documented application boundary
