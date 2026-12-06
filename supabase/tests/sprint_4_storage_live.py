@@ -21,10 +21,9 @@ from replay_migration_1_local import (
     ROOT, cleanup_stack, command, container_evidence, local_bindings, verify_runner, write_evidence,
 )
 
-from replay_migration_2_local import prepare_adapter, prepare_config
+from replay_migration_2_local import APP as APP_ORIGIN, prepare_adapter, prepare_config
 
 ORIGIN = "http://127.0.0.1:54321"
-APP_ORIGIN = "http://127.0.0.1:5173"
 BUCKET = "jh-email-attachments"
 PDF = b"%PDF-1.4\nsynthetic fixture\n%%EOF\n"
 
@@ -261,7 +260,7 @@ def main():
                 if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
                     raise VerificationError("Integrated browser verification requires a GitHub-hosted runner.")
                 delivery_key, ca = prepare_adapter(work, env, network, project)
-                prepare_config(work, project, delivery_key, ca, app_origin=APP_ORIGIN)
+                prepare_config(work, project, delivery_key, ca)
                 delivery = {"key": delivery_key, "ca": ca}
                 configs = json.loads((target / "config.jsonc").read_text())
                 configs["functions"]["email-attachments"] = {"verify_jwt": False}

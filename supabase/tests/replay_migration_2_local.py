@@ -72,7 +72,7 @@ def prepare_adapter(work, env, network, project):
     return key, (capture / "ca.pem").read_text()
 
 
-def prepare_config(work, project, delivery_key, ca, app_origin=APP):
+def prepare_config(work, project, delivery_key, ca):
     source = ROOT / "supabase"
     target = work / "supabase"
     (target / "migrations").mkdir(parents=True)
@@ -83,13 +83,13 @@ def prepare_config(work, project, delivery_key, ca, app_origin=APP):
         raise VerificationError("Local Supabase configuration is outside the reviewed scope.")
     config["project_id"] = project
     config["auth"].update({
-        "site_url": app_origin, "additional_redirect_urls": [f"{app_origin}/auth/recovery"],
+        "site_url": APP, "additional_redirect_urls": [f"{APP}/auth/recovery"],
         "rate_limit": {"email_sent": 100, "token_verifications": 100},
         "email": {"enabled": True, "enable_confirmations": True, "max_frequency": f"{RECOVERY_COOLDOWN_SECONDS}s", "otp_expiry": 90},
         "mfa": {"totp": {"enroll_enabled": True, "verify_enabled": True}},
     })
     config["edge_runtime"] = {"enabled": True, "policy": "per_worker", "secrets": {
-        "IDENTITY_INVITE_REDIRECT_URL": f"{app_origin}/auth/invite",
+        "IDENTITY_INVITE_REDIRECT_URL": f"{APP}/auth/invite",
         "IDENTITY_INVITE_DELIVERY_URL": DELIVERY,
         "IDENTITY_INVITE_DELIVERY_KEY": delivery_key,
     }}

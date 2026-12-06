@@ -6,13 +6,13 @@ import { chromium, expect } from '@playwright/test'
 import { verifyIdentity } from './sprint-5-identity.mjs'
 import { verifyWorkflow } from './sprint-5-workflow.mjs'
 
-const appOrigin = 'http://127.0.0.1:5173'
+const appOrigin = 'http://127.0.0.1:4173'
 const apiOrigin = 'http://127.0.0.1:54321'
 const { publishableKey, worker, outsider, manager, contributor, title, emailId, admin, delivery } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
 if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error('Expected a local publishable key.')
 
 const vite = spawn(process.execPath, [
-  'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort',
+  'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4173', '--strictPort',
 ], {
   stdio: 'ignore',
   env: { ...process.env, VITE_SUPABASE_URL: apiOrigin, VITE_SUPABASE_PUBLISHABLE_KEY: publishableKey },
