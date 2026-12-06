@@ -9,6 +9,7 @@ export async function verifyWorkflow({ browser, appOrigin, signIn, accounts, set
   }
   const { manager, worker, outsider, contributor } = accounts
   const title = 'Sprint 5 workflow email'
+  const brief = 'Synthetic <strong>launch</strong> & quoted text.'
   setPhase('strategist creates brand flow and brief')
   const strategist = await workspace(manager)
   await strategist.getByRole('link', { name: 'Brands', exact: true }).click()
@@ -21,7 +22,7 @@ export async function verifyWorkflow({ browser, appOrigin, signIn, accounts, set
   await expect(strategist.getByRole('heading', { name: 'Sprint 5 browser flow', exact: true })).toBeVisible()
   await strategist.getByRole('button', { name: 'Create draft' }).click()
   await strategist.getByLabel('Title (optional)').fill(title)
-  await strategist.getByLabel('Brief (optional)').fill('Write a short announcement for a synthetic product.')
+  await strategist.getByLabel('Brief (optional)').fill(brief)
   await strategist.getByLabel('Deadline (optional, local time)').fill('2030-01-02T10:00')
   await strategist.getByRole('button', { name: 'Save draft' }).click()
   await expect(strategist.getByRole('heading', { name: title, exact: true })).toBeVisible()
@@ -45,7 +46,9 @@ export async function verifyWorkflow({ browser, appOrigin, signIn, accounts, set
   const search = builder.getByRole('region', { name: 'Search work' })
   await search.getByLabel('Search term').fill(title)
   await search.getByRole('button', { name: 'Search', exact: true }).click()
-  await expect(search.getByRole('link', { name: title, exact: true })).toBeVisible()
+  await search.getByRole('link', { name: title, exact: true }).click()
+  await expect(builder.getByText(brief, { exact: true })).toBeVisible()
+  await expect(builder.locator('strong').filter({ hasText: 'launch' })).toHaveCount(0)
 
   async function action(page, name, { evidence, confirm, result = 'Workflow action recorded.' } = {}) {
     setPhase(name)

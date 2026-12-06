@@ -72,8 +72,16 @@ try {
   const result = await denied
   expect(result.status()).toBe(200)
   expect(await result.json()).toEqual([])
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
   await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
+  phase = 'browser history retains current account scope'
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Work queue' })).toBeVisible()
+  await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+
   await verifyWorkflow({
     browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
     setPhase: name => { phase = name },

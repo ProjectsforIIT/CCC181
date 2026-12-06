@@ -171,6 +171,8 @@ def matrix(pg, anon, service, cleanup_key, evidence):
 
 
     if browser_accounts:
+        if len(completed) != 44:
+            raise VerificationError("Expected the 44 accepted Storage assertions before browser verification.")
         fixture("contributor")
         title = "Sprint 5 assigned email"
         row = json.loads(rpc(manager, "create_email", {"p_flow": flow["id"], "p_title": title})[1])
@@ -187,11 +189,13 @@ def matrix(pg, anon, service, cleanup_key, evidence):
         )
         if result.returncode:
             phase = re.search(r"(?m)^Browser verification failed during: [a-zA-Z ]+$", result.stderr)
-            raise VerificationError(phase[0] if phase else "The live browser verification failed.")
+            message = phase[0] if phase else "The live browser verification failed."
+            print(f"::error::{message}", flush=True)
+            raise VerificationError(message)
         write_evidence(evidence, "browser.json", {
             "real_auth_and_scoped_dashboard": "passed",
             "edge_storage_round_trip": "passed",
-            "same_browser_account_switch_and_deep_link": "passed",
+            "same_browser_account_switch_history_and_deep_link": "passed",
             "workflow_revisions_handoffs_search_archive_restore": "passed",
         })
         print("PASS: real browser Auth, scoped dashboard, Edge/Storage round trip, account switch, and workflow through archive and restore", flush=True)
