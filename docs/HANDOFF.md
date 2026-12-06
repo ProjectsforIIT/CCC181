@@ -70,11 +70,12 @@
 - The email workspace uses the reviewed contract for submissions, reviews, revisions, client outcomes, build and Check, and deployment recording. The dashboard shows the current stage, deadline and live handoff. History pages include immutable evidence and draft activity. The frontend rechecks scope after denial and reuses the exact request on an uncertain retry.
 - Local lint, typecheck, production build, 8 unit tests and 28 mocked Chromium tests passed. The browser suite includes 22 Sprint 1/2 regressions and six Sprint 3 scenarios. The independent acceptance verdict follows. Scoped release verification and hosted acceptance remain separate. The handoff still requires separate policies for dual-role Check, copy self-review alternatives and disabled assignees whose duties already contributed evidence. [Browser tests](../tests/auth.spec.ts)
 
-### Independent Sprint 3 acceptance — CHANGES REQUIRED
+### Independent Sprint 3 acceptance — APPROVED for development
 
 - Reviewed merged PRs [#30](https://github.com/ProjectsforIIT/CCC181/pull/30) and [#31](https://github.com/ProjectsforIIT/CCC181/pull/31) at main `3d56a98`. All three main CI jobs passed. Supabase Preview was skipped. [CI run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47668675579)
 - The isolated PostgREST matrix and mocked browser evidence cover all nine stages, copy/client/build revision loops, managing Strategist Check, explicit deployment confirmation, scoped handoffs, live authorization and revocation, same-request replay, concurrent writes, evidence immutability and audit rollback. Focused isolated checks confirmed design revision/resubmission, stale design rejection and cross-brand handoff denial with synthetic Auth users and signed local tokens.
-- **D07 blocker.** A direct Designer RPC accepted `https://example.test:99999/design` with HTTP 200, stored it as immutable evidence, and moved the email to Design Approval. The browser rejects that URL. Enforce a valid HTTPS link in the trusted RPC and add a regression that requires rejection with unchanged stage, version and evidence. [Backend validation](../supabase/migrations/20261206090000_sprint_3_email_workflow.sql#L120)
+- **D07 resolved at `98ea070`.** Merged PR #33 adds a validation trigger for new immutable design evidence. The authenticated PostgREST regression rejects the original `:99999` URL with HTTP 400 / `22023`, confirms unchanged stage, status, version, evidence and history, and accepts a valid HTTPS design link. Earlier canonical migrations are byte-for-byte unchanged. All three checks passed on the main push. [PR #33](https://github.com/ProjectsforIIT/CCC181/pull/33) · [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144)
+- The focused frontend check confirmed rejection of the original URL and acceptance of the valid test link. The server remains stricter for some browser-parseable URLs, including port zero. The frontend handles the server's validation error and allows correction without advancing the email.
 - Dual-role Check currently requires a separate Builder. Alternative copy reviewers and replacement of disabled contributors whose duties already produced evidence await policy decisions. The existing fail-closed rules remain in effect.
 
 ## Historical Sprint 1 implementation and verification
@@ -108,12 +109,12 @@
 
 ## Blockers and risks
 
-- Sprint 3 acceptance requires the D07 backend correction. Live scoped dashboard evidence remains pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
+- Sprint 3 is accepted for development. Live scoped dashboard evidence remains pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
 
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Agent 1 should prepare the D07 correction for independent review. Sprint 4 implementation was outside this acceptance review.
+- Sprint 4 implementation was outside this acceptance review. Carry the documented policy and hosted release gates forward.
 
 ## Sprint history
 
@@ -122,5 +123,5 @@
 | 0 | Documentation complete | `df9feef` baseline | See open items in the decision register |
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
 | 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Live scoped dashboard and hosted release evidence |
-| 3 | CHANGES REQUIRED | [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47668675579) | D07 trusted HTTPS validation |
+| 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
 | 4–6 | Pending | — | See backlog dependencies |
