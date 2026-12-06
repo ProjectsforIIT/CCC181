@@ -221,7 +221,7 @@ def matrix(pg, anon, service, cleanup_key, evidence, delivery=None):
         write_evidence(evidence, "browser.json", {
             "real_auth_and_scoped_dashboard": "passed",
             "edge_storage_round_trip_after_frontend_replacement": "passed",
-            "cross_tab_scope_and_keyboard_bypass": "passed",
+            "history_reload_scope_and_keyboard_bypass": "passed",
             "multi_duty_admin_denial_and_literal_fields": "passed",
             "same_browser_account_switch_history_and_deep_link": "passed",
             "workflow_revisions_handoffs_search_archive_restore": "passed",

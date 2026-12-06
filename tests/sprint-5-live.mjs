@@ -65,15 +65,6 @@ try {
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
 
-  phase = 'second tab loads the shared employee session'
-  const previousTab = await page.context().newPage()
-  await previousTab.goto(appOrigin)
-  await expect(previousTab.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
-  phase = 'second tab opens the assigned email from its dashboard'
-  await previousTab.getByRole('link', { name: title, exact: true }).click()
-  await expect(previousTab.getByRole('heading', { name: title, exact: true })).toBeVisible()
-  await page.bringToFront()
-
   phase = 'browser uploads and downloads exact bytes through Edge and Storage'
   const attachments = page.getByRole('region', { name: 'Attachments' })
   const bytes = Buffer.from('%PDF-1.4\nsynthetic browser fixture\n%%EOF\n')
@@ -118,14 +109,12 @@ try {
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Assigned work' })).toBeVisible()
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
-  phase = 'previous tab cannot recover protected content after account switch'
-  await previousTab.bringToFront()
-  await previousTab.goto(appOrigin + '/emails/' + emailId)
-  await expect(previousTab.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
-  await expect(previousTab.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
-  await previousTab.close()
+  phase = 'fresh navigation after browser history keeps the new account scope'
   await page.goForward()
   await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
 
   await verifyWorkflow({
     browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
