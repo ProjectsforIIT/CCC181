@@ -112,7 +112,7 @@ try {
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
   phase = 'previous tab cannot recover protected content after account switch'
   await previousTab.bringToFront()
-  await previousTab.reload()
+  await previousTab.goto(appOrigin + '/emails/' + emailId)
   await expect(previousTab.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
   await expect(previousTab.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
   await previousTab.close()
