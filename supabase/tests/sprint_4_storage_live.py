@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import traceback
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 from uuid import UUID
@@ -104,7 +105,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
     check("spoofed PDF rejected", upload(worker, b"not a PDF"), (415,))
     check("extension mismatch rejected", upload(worker, name="brief.png"), (415,))
     check("oversized upload rejected", upload(worker, b"0" * 10_000_001), (413,))
-    check("invalid uploads left no record", (200,), (200,), psql(pg, "select count(*) from public.email_attachments")  .strip() == "0")
+    check("invalid uploads left no record", (200,), (200,), psql(pg, "select count(*) from public.email_attachments").strip() == "0")
     attached = str(UUID(json.loads(check("assigned authenticated upload", upload(worker), (201,)))["id"]))
     manage_file = str(UUID(json.loads(check("Strategist authenticated upload", upload(manager), (201,)))["id"]))
     fetched = download(worker, attached)
@@ -162,7 +163,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
     check("operator deletes exactly one abandoned object", result, (200,), json.loads(result[1]) == {"removed": 1} if result[0] == 200 else False)
     check("aged finalized object survives cleanup", download(manager, manage_file), (200,))
     check("abandoned object removed from Storage catalog", (200,), (200,), psql(pg,
-          f"select count(*) from storage.objects where bucket_id='{BUCKET}' and name='{orphan}'")  .strip() == "0")
+          f"select count(*) from storage.objects where bucket_id='{BUCKET}' and name='{orphan}'").strip() == "0")
 
 
 def main():
@@ -217,6 +218,12 @@ def main():
             write_evidence(evidence, "migrations.json", {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                            for path in sorted(migrations.glob("*.sql"))})
             matrix(pg, anon, service, cleanup_key, evidence)
+        except (OSError, ValueError, TypeError, KeyError) as failure:
+            frames = traceback.extract_tb(failure.__traceback__)
+            site = ", ".join(f"{Path(frame.filename).name}:{frame.lineno}" for frame in frames[-4:])
+            message = f"Verification stopped with {type(failure).__name__} at {site}."
+            write_evidence(evidence, "failure.json", {"error": message})
+            raise VerificationError(message) from None
         except VerificationError as failure:
             write_evidence(evidence, "failure.json", {"error": str(failure)})
             raise
