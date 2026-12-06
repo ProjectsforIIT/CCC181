@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, expect } from '@playwright/test'
+import { verifyWorkflow } from './sprint-5-workflow.mjs'
 
 const appOrigin = 'http://127.0.0.1:5173'
 const apiOrigin = 'http://127.0.0.1:54321'
-const { publishableKey, worker, outsider, title, emailId } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
+const { publishableKey, worker, outsider, manager, contributor, title, emailId } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
 if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error('Expected a local publishable key.')
 
 const vite = spawn(process.execPath, [
@@ -28,7 +29,7 @@ try {
   browser = await chromium.launch()
   const page = await browser.newPage({ acceptDownloads: true })
 
-  async function signIn(account) {
+  async function signIn(page, account) {
     await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
     await page.getByLabel('Work email').fill(account.email)
     await page.getByLabel('Password', { exact: true }).fill(account.password)
@@ -38,7 +39,7 @@ try {
 
   phase = 'assigned employee signs in through real Auth and opens scoped work'
   await page.goto(appOrigin)
-  await signIn(worker)
+  await signIn(page, worker)
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
 
@@ -60,7 +61,7 @@ try {
 
   phase = 'sign out, switch accounts in the same browser and deny stale deep link'
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await signIn(outsider)
+  await signIn(page, outsider)
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
   const denied = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -73,6 +74,10 @@ try {
   expect(await result.json()).toEqual([])
   await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
+  await verifyWorkflow({
+    browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
+    setPhase: name => { phase = name },
+  })
 } catch {
   process.stderr.write('Browser verification failed during: ' + phase + '\n')
   process.exitCode = 1

@@ -77,8 +77,8 @@ def matrix(pg, anon, service, cleanup_key, evidence):
         uid = str(UUID(json.loads(check(f"create {name}", created, (200, 201)))["id"]))
         psql(pg, f"insert into public.profiles(id,display_name,active) values ('{uid}','Synthetic',true)")
         token = request(anon, "POST", "/auth/v1/token?grant_type=password", {"email": email, "password": password})
-        if os.getenv("JH_VERIFY_LIVE_BROWSER") == "1" and name in {"worker", "outsider"}:
-            browser_accounts[name] = {"email": email, "password": password}
+        if os.getenv("JH_VERIFY_LIVE_BROWSER") == "1":
+            browser_accounts[name] = {"email": email, "password": password, "id": uid}
         return uid, json.loads(check(f"sign in {name}", token, (200,)))["access_token"]
 
     manager_id, manager = fixture("manager")
@@ -171,6 +171,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
 
 
     if browser_accounts:
+        fixture("contributor")
         title = "Sprint 5 assigned email"
         row = json.loads(rpc(manager, "create_email", {"p_flow": flow["id"], "p_title": title})[1])
         browser_email = str(UUID(row["id"]))
@@ -182,7 +183,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
         result = subprocess.run(
             ["node", "tests/sprint-5-live.mjs"], cwd=ROOT, input=json.dumps(payload), text=True,
             env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]},
-            capture_output=True, timeout=90, check=False,
+            capture_output=True, timeout=180, check=False,
         )
         if result.returncode:
             phase = re.search(r"(?m)^Browser verification failed during: [a-zA-Z ]+$", result.stderr)
@@ -191,8 +192,9 @@ def matrix(pg, anon, service, cleanup_key, evidence):
             "real_auth_and_scoped_dashboard": "passed",
             "edge_storage_round_trip": "passed",
             "same_browser_account_switch_and_deep_link": "passed",
+            "workflow_revisions_handoffs_search_archive_restore": "passed",
         })
-        print("PASS: real browser Auth, scoped dashboard, Edge/Storage round trip, and account switch", flush=True)
+        print("PASS: real browser Auth, scoped dashboard, Edge/Storage round trip, account switch, and workflow through archive and restore", flush=True)
 
 
 def main():

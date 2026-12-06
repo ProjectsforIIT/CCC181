@@ -8,7 +8,7 @@ on:
       - supabase/functions/email-attachments/**
       - supabase/migrations/**
       - supabase/config.jsonc
-      - tests/sprint-5-live.mjs
+      - tests/sprint-5-*.mjs
 
 permissions:
   contents: read
