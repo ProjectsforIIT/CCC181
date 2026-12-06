@@ -195,6 +195,7 @@ export function EmailList({ client, flow, viewer, strategist }: {
       ? client.from('emails').select('*,email_assignments!inner(user_id)').eq('email_assignments.user_id', viewer)
       : client.from('emails').select('*')
     const scoped = flow ? query.eq('flow_id', flow) : query
+    scoped.is('archived_at', null)
     if (stage) scoped.eq('stage', stage)
     if (status) scoped.eq('status', status)
     if (after) scoped.gt('id', after)
@@ -212,7 +213,7 @@ export function EmailList({ client, flow, viewer, strategist }: {
   return <section className={panel}>
     <h2 className="text-lg font-semibold">{strategist ? 'Work queue' : viewer ? 'Assigned work' : 'Emails'}</h2>
     {viewer && <>
-      <EmailCounts client={client} viewer={viewer} strategist={Boolean(strategist)} />
+      <EmailCounts client={client} viewer={viewer} strategist={Boolean(strategist)} flow={flow} />
       <fieldset className="mt-4 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
         <legend className="px-1 text-sm font-semibold">Filter work</legend>
         <label className="block text-sm font-medium">Stage
@@ -254,7 +255,7 @@ export function EmailList({ client, flow, viewer, strategist }: {
 }
 
 const stages = ['brief', 'copywriting', 'copy_approval', 'design', 'design_approval', 'client_approval', 'build', 'check', 'deployment']
-const statuses = ['draft', 'in_progress', 'awaiting_review', 'revision_requested', 'pending', 'on_hold']
+const statuses = ['draft', 'in_progress', 'awaiting_review', 'revision_requested', 'pending', 'on_hold', 'deployed']
 const counters = [
   { label: 'Visible emails', status: '' },
   { label: 'In progress', status: 'in_progress' },
@@ -262,20 +263,22 @@ const counters = [
   { label: 'On hold', status: 'on_hold' },
 ]
 
-function EmailCounts({ client, viewer, strategist }: {
-  client: WorkSupabaseClient; viewer: string; strategist: boolean
+function EmailCounts({ client, viewer, strategist, flow }: {
+  client: WorkSupabaseClient; viewer: string; strategist: boolean; flow?: string
 }) {
   const load = useCallback((signal: AbortSignal) => Promise.all(counters.map(async ({ label, status }) => {
     const query = strategist
       ? client.from('emails').select('id', { head: true, count: 'exact' })
       : client.from('emails').select('id,email_assignments!inner(user_id)', { head: true, count: 'exact' })
         .eq('email_assignments.user_id', viewer)
+    query.is('archived_at', null)
+    if (flow) query.eq('flow_id', flow)
     if (status) query.eq('status', status)
     const { count, error } = await query.abortSignal(signal)
     if (error) throw error
     if (count === null) throw new Error('Email count unavailable')
     return { label, count }
-  })), [client, strategist, viewer])
+  })), [client, flow, strategist, viewer])
   const { result, reload } = useWorkRead(load)
   if (result.status === 'loading') return <p role="status" className="mt-2 text-sm text-muted">Loading work counts…</p>
   if (result.status !== 'ready') return <div className="mt-2">

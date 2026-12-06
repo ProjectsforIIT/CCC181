@@ -935,3 +935,182 @@ test('Sprint 4 filters and counts only scoped work, resets paging, and clears re
   await expect(page.getByRole('link', { name: 'Private email' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test.describe('Sprint 4 frontend integration', () => {
+  const pdf = (name: string, data = 'synthetic content') => ({
+    name, mimeType: 'application/pdf', buffer: Buffer.from(data),
+  })
+
+  test('search treats wildcards literally, pages by UUID, and follows a flow through scoped work', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    work.flows[1].name = 'Flow %_ blue'
+    work.emails[0].title = 'Hidden %_ record'
+    work.emails[1].title = 'Scoped %_ record'
+    work.assign(ids.otherEmail, 'builder', user.id)
+    for (let index = 1; index <= 20; index++) {
+      const id = `e0000000-0000-4000-8000-${String(500 + index).padStart(12, '0')}`
+      work.emails.push({ ...work.emails[1], id, title: `Assigned %_ ${index}` })
+      work.assign(id, 'builder', user.id)
+    }
+    await login(page)
+    const search = page.getByRole('region', { name: 'Search work' })
+    const term = search.getByLabel('Search term')
+    const searchButton = search.getByRole('button', { name: 'Search', exact: true })
+    await term.fill('   ')
+    await searchButton.click()
+    await expect(search.getByRole('alert')).toContainText('1–200 characters')
+    await term.fill('  %_  ')
+    await searchButton.click()
+    await expect(search.getByRole('link', { name: 'Scoped %_ record' })).toBeVisible()
+    await expect(search.getByRole('link', { name: 'Hidden %_ record' })).toHaveCount(0)
+    await search.getByRole('button', { name: 'Next page' }).click()
+    await expect(search.getByRole('link', { name: 'Assigned %_ 20', exact: true })).toBeVisible()
+    expect(work.calls.filter(call => call.name === 'search_work').at(-1)?.body).toMatchObject({
+      p_kind: 'email', p_query: '%_', p_limit: 20, p_after: work.emails.at(-2)?.id,
+    })
+    await search.getByRole('combobox', { name: 'Search by' }).selectOption('flow')
+    work.searchError = true
+    await searchButton.click()
+    await expect(search.getByRole('alert')).toContainText('Records could not be loaded')
+    work.searchError = false
+    await search.getByRole('button', { name: 'Try again' }).click()
+    await search.getByRole('link', { name: 'Flow %_ blue' }).click()
+    await expect(page).toHaveURL(new RegExp(`flow=${ids.otherFlow}`))
+    await expect(page.getByText('Showing the selected flow.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Scoped %_ record' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Hidden %_ record' })).toHaveCount(0)
+  })
+
+  test('managing Strategist archives and restores with current versions and preserved history', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockWork(page, user.id, () => auth.roles)
+    work.record(work.emails[0], 'record_deployed', staff[0].id)
+    work.record(work.emails[1], 'record_deployed', staff[1].id)
+    work.assign(ids.otherEmail, 'builder', user.id)
+    await login(page)
+    await page.getByRole('link', { name: 'Completed', exact: true }).click()
+    await expect(page.getByRole('link', { name: 'Private email' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Welcome email' }).click()
+    await expect(page.getByRole('button', { name: 'Upload attachment' })).toHaveCount(0)
+    work.archiveConflict = true
+    await page.getByRole('button', { name: 'Archive email' }).click()
+    await page.getByRole('button', { name: 'Confirm archive' }).click()
+    await expect(page.getByRole('alert')).toContainText('This record changed')
+    await page.getByRole('button', { name: 'Archive email' }).click()
+    await page.getByRole('button', { name: 'Confirm archive' }).click()
+    await expect(page.getByText('Email archived.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Deployment · Deployed · Archived')).toBeVisible()
+    const history = page.getByRole('region', { name: 'Activity history' })
+    await expect(history.getByText('Email archived', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Archive', exact: true }).click()
+    await page.getByRole('link', { name: 'Welcome email' }).click()
+    await page.getByRole('button', { name: 'Restore to completed' }).click()
+    await page.getByRole('button', { name: 'Confirm restore' }).click()
+    await expect(page.getByText('Email restored to completed.', { exact: true })).toBeVisible()
+    await expect(history.getByText('Email restored', { exact: true })).toBeVisible()
+    expect(work.emails[0]).toMatchObject({ status: 'deployed', archived_at: null, version: 4 })
+    expect(work.calls.filter(call => call.name === 'set_email_archive').map(call => call.body)).toEqual([
+      { p_email: ids.email, p_expected_version: 1, p_archive: true },
+      { p_email: ids.email, p_expected_version: 2, p_archive: true },
+      { p_email: ids.email, p_expected_version: 3, p_archive: false },
+    ])
+  })
+
+  test('ordinary assignee loses archived detail and history on an existing session', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    work.assign(ids.otherEmail, 'builder', user.id)
+    work.record(work.emails[1], 'record_deployed', staff[0].id, 'Scoped deployment event')
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await expect(page.getByText('Scoped deployment event', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Completed', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Archive email' })).toHaveCount(0)
+    work.emails[1].archived_at = new Date().toISOString()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    await expect(page.getByText('Scoped deployment event')).toHaveCount(0)
+    await page.goto('/archive')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  })
+
+  test('uploads raw bytes with filename encoding, validates files, and downloads through the authenticated gateway', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    work.assign(ids.otherEmail, 'builder', user.id)
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    const attachments = page.getByRole('region', { name: 'Attachments' })
+    const input = attachments.getByLabel('Choose attachment')
+    const upload = attachments.getByRole('button', { name: 'Upload attachment' })
+    await input.setInputFiles({ ...pdf('bad.png'), mimeType: 'text/html' })
+    await upload.click()
+    await expect(attachments.getByRole('alert')).toContainText('matching type')
+    await input.setInputFiles({ ...pdf('large.pdf'), buffer: Buffer.alloc(10_000_001) })
+    await upload.click()
+    await expect(attachments.getByRole('alert')).toContainText('10 MB')
+    expect(work.transfers).toHaveLength(0)
+    work.uploadMode = 'invalid'
+    await input.setInputFiles(pdf('bad.pdf'))
+    await upload.click()
+    await expect(attachments.getByRole('alert')).toContainText('server rejected')
+    const file = pdf('Café 100%.pdf')
+    let release!: () => void
+    work.holdUpload = new Promise<void>(resolve => { release = resolve })
+    try {
+      await input.setInputFiles(file)
+      await upload.click()
+      await expect(attachments.getByRole('progressbar', { name: 'Upload progress' })).toBeVisible()
+      await expect.poll(() => work.transfers.length).toBe(2)
+    } finally {
+      release()
+    }
+    await expect(attachments.getByText('Attachment uploaded.', { exact: true })).toBeVisible()
+    expect(work.transfers.at(-1)).toEqual({
+      operation: 'upload', id: ids.otherEmail, header: 'Caf%C3%A9%20100%25.pdf', mediaType: 'application/pdf', bytes: file.buffer.length,
+    })
+    const downloadButton = attachments.getByRole('button', { name: 'Download Café 100%.pdf' })
+    const downloadEvent = page.waitForEvent('download')
+    await downloadButton.click()
+    expect((await downloadEvent).suggestedFilename()).toBe(file.name)
+    work.denyDownload = true
+    await downloadButton.click()
+    await expect(attachments.getByRole('alert')).toContainText('no longer available')
+  })
+
+  test('refetches finalized files on an uncertain upload and checks again before any retry', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    work.assign(ids.otherEmail, 'builder', user.id)
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    const attachments = page.getByRole('region', { name: 'Attachments' })
+    const input = attachments.getByLabel('Choose attachment')
+    const upload = attachments.getByRole('button', { name: 'Upload attachment' })
+    work.uploadMode = 'lost-finalized'
+    await input.setInputFiles(pdf('first.pdf'))
+    await upload.click()
+    await expect(attachments.getByText(/matching finalized attachment was found/)).toBeVisible()
+    await expect(attachments.getByRole('button', { name: 'Download first.pdf' })).toBeVisible()
+    await expect(attachments.getByRole('button', { name: 'Retry upload' })).toHaveCount(0)
+    expect(work.transfers).toHaveLength(1)
+
+    work.uploadMode = 'lost-unwritten'
+    await input.setInputFiles(pdf('second.pdf'))
+    await upload.click()
+    await expect(attachments.getByRole('alert')).toContainText('Upload could not be confirmed')
+    const readsBeforeRetry = work.reads.length
+    await attachments.getByRole('button', { name: 'Retry upload' }).click()
+    await expect(attachments.getByRole('button', { name: 'Download second.pdf' })).toBeVisible()
+    expect(work.reads.slice(readsBeforeRetry).some(row => row.name === 'email_attachments' &&
+      row.query.get('display_name') === 'eq.second.pdf' && row.query.get('finalized_at') === 'not.is.null')).toBe(true)
+    expect(work.transfers).toHaveLength(3)
+
+    work.assign(ids.otherEmail, 'builder', staff[0].id)
+    await attachments.getByRole('button', { name: 'Download second.pdf' }).click()
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Attachments' })).toHaveCount(0)
+  })
+})
