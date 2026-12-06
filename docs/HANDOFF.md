@@ -57,7 +57,12 @@
 - **Conditional Sprint 1 development acceptance.** The independently inspected isolated replay passed 112 assertions with matching migration checksums and cleanup. The stakeholder approved Sprint 2 development and the D05/D07/D08 choices within US-04–07. Hosted staging, transactional email and operational acceptance remain separate release gates. AC-03 still needs scoped dashboard evidence with distinct users, deep links and stale sessions. [Evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) · [Decision record](SPRINT_2_DECISIONS.md)
 - T03 adds owned brands, flows and emails. T04 adds draft briefs, optional deadlines and current per-email duties. RLS uses live sessions, account status and ownership/assignment. The reassignment RPC locks and versions the email and retains the previous assignee and actor in private append-only history. [Frontend integration contract](SPRINT_2_BACKEND_CONTRACT.md)
 - Fresh PostgreSQL 17 and PostgREST 16.6 passed six Sprint 2 subtests covering direct API denials, invalid parent references, parent-context minimization, concurrent versions and same-token revocation. The database suite uses synthetic Auth sessions and a locally signed token. The original lifecycle PostgreSQL suite, Edge tests, replay guard tests, lint, typecheck, build, eight unit tests and 16 mocked browser tests passed. GitHub CI repeats the isolated test without hosted credentials.
-- The workspace shell remains available for a frontend integration PR. Workflow transitions, submitted or approved changes and archive/delete operations remain deferred. The accepted Sprint 1 migration files and their reviewed checksums are intact. The historical Migration 2 local replay still stages exactly those three files; later versions are outside its reviewed prefix.
+- The Sprint 2 frontend review branch integrates the scoped dashboard, managed brand/flow/email routes, draft brief and local-time deadline editing, and version-checked duty assignments. Assigned employees use the parent-context RPC and see their own duties. Scoped reads revalidate on focus, visibility changes and a timer, and clear on session or role changes. Workflow transitions, submitted or approved changes and archive/delete operations remain deferred. The accepted Sprint 1 migration files and their reviewed checksums are intact. The historical Migration 2 local replay still stages exactly those three files; later versions are outside its reviewed prefix.
+
+### Sprint 2 frontend verification
+
+- Lint, typecheck, production build, 8 unit tests, and 22 mocked Chromium tests passed. The 6 Sprint 2 cases cover record creation and edits, optional deadlines, staff pagination, Designer/Design Approver separation, audited-RPC inputs for reassignment, stale versions, cross-scope navigation, Admin isolation, and reassignment on an existing session. [Browser cases](../tests/auth.spec.ts)
+- Agent 3 owns independent integration review. Mocked frontend evidence supplements the isolated backend checks and remains separate from live scoped dashboard and hosted release acceptance.
 
 ## Historical Sprint 1 implementation and verification
 
@@ -90,12 +95,12 @@
 
 ## Blockers and risks
 
-- Independent review of PR #28, Sprint 2 frontend integration, and scoped dashboard evidence remain pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
+- Independent backend and frontend review and live scoped dashboard evidence remain pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
 
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Review the Sprint 2 backend PR and integrate the workspace against the scoped frontend contract after review.
+- Agent 3 should review the Sprint 2 frontend against the scoped contract and coordinate independent integration acceptance.
 
 ## Sprint history
 
@@ -103,5 +108,5 @@
 |---|---|---|---|
 | 0 | Documentation complete | `df9feef` baseline | See open items in the decision register |
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
-| 2 | T03/T04 backend implemented and CI passed | [PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Independent review and frontend integration |
+| 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Independent integration review and acceptance |
 | 3–6 | Pending | — | See backlog dependencies |

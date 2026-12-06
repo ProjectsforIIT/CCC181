@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ids, mockSprint2, staff } from './fixtures/sprint2'
 
 const authOrigin = 'http://127.0.0.1:54321'
 const email = 'member@example.test'
@@ -140,6 +141,7 @@ async function mockSupabase(page: Page, options: {
         ? [{ id: user.id, display_name: 'Synthetic member', active: true }] : [] })
     }
     if (pathname === '/rest/v1/rpc/identity_self_roles') return route.fulfill({ json: state.roles })
+    if (method === 'GET' && ['/rest/v1/brands', '/rest/v1/emails'].includes(pathname)) return route.fulfill({ json: [] })
     if (pathname === '/functions/v1/identity-lifecycle') {
       state.calls.push(body.action)
       if (body.action === 'accept') {
@@ -232,10 +234,7 @@ test('active employee access survives refresh and never trusts role metadata', a
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await page.goto('/emails/synthetic')
-  await expect(page.getByRole('heading', { name: 'Email workspace' })).toBeVisible()
-  for (const name of ['Brief', 'Deadline', 'Assignments']) {
-    await expect(page.getByRole('region', { name })).toContainText('Placeholder')
-  }
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
   await page.goto('/admin/users')
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
   expect(mock.calls).toEqual([])
@@ -264,7 +263,7 @@ test('Strategist access disappears when a live check observes revocation', async
   mock.roles = ['strategist']
   await login(page)
   await page.getByRole('link', { name: 'Brands', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Brands' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Brands', exact: true })).toBeVisible()
   mock.roles = []
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
@@ -503,4 +502,186 @@ test('an invalid callback cannot change the password of a signed-in employee', a
   await expect(page.getByRole('alert')).toHaveText('This link is missing or invalid.')
   await expect(page.getByLabel('New password')).toHaveCount(0)
   expect(mock.passwordSaved).toBe('')
+})
+
+test.describe('Sprint 2 workspaces', () => {
+  test.use({ timezoneId: 'Asia/Manila' })
+
+  test('managing Strategist creates and edits a brand, flow, and flexible draft', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockSprint2(page, user.id, () => auth.roles)
+    await login(page)
+    await expect(page.getByRole('link', { name: 'Harbor Studio' })).toBeVisible()
+    await expect(page.getByText('Mountain Studio')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Brands', exact: true }).click()
+    await page.getByLabel('Name', { exact: true }).fill('  ')
+    await page.getByRole('button', { name: 'Create brand' }).click()
+    await expect(page.getByRole('alert')).toContainText('at least one non-whitespace character')
+    expect(work.calls).toHaveLength(0)
+    await page.getByLabel('Name', { exact: true }).fill(' Island Studio ')
+    await page.getByRole('button', { name: 'Create brand' }).click()
+    await expect(page.getByRole('heading', { name: 'Island Studio', exact: true })).toBeVisible()
+    const editBrand = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Edit brand' }) })
+    await editBrand.getByLabel('Name', { exact: true }).fill('Island Creative')
+    await editBrand.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('heading', { name: 'Island Creative' })).toBeVisible()
+    const createFlow = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Create flow' }) })
+    await createFlow.getByLabel('Name', { exact: true }).fill('Launch series')
+    await createFlow.getByRole('button', { name: 'Create flow' }).click()
+    await expect(page.getByRole('heading', { name: 'Launch series' })).toBeVisible()
+    const editFlow = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Edit flow' }) })
+    await editFlow.getByLabel('Name', { exact: true }).fill('Launch sequence')
+    await editFlow.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('heading', { name: 'Launch sequence' })).toBeVisible()
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Untitled email' })).toBeVisible()
+    await page.getByLabel('Title (optional)').fill('Launch announcement')
+    await page.getByLabel('Brief (optional)').fill('  ')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByRole('alert')).toContainText('or leave the field empty')
+    expect(work.calls.some(call => call.name === 'update_email_draft')).toBe(false)
+    await page.getByLabel('Brief (optional)').fill('Introduce the new collection.')
+    await page.getByLabel('Deadline (optional, local time)').fill('2026-01-03T10:00')
+    const expectedDeadline = await page.evaluate(() => new Date('2026-01-03T10:00').toISOString())
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Launch announcement' })).toBeVisible()
+    expect(work.emails.at(-1)?.deadline_at).toBe(expectedDeadline)
+    await page.getByLabel('Title (optional)').clear()
+    await page.getByLabel('Deadline (optional, local time)').clear()
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Untitled email' })).toBeVisible()
+    expect(work.emails.at(-1)).toMatchObject({ title: null, deadline_at: null, brief: 'Introduce the new collection.', version: 2 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  test('assigns and replaces future duties with shared versions and Designer separation', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockSprint2(page, user.id, () => auth.roles)
+    await login(page)
+    await page.goto(`/emails/${ids.email}`)
+    await page.getByRole('combobox', { name: 'Duty', exact: true }).selectOption('designer')
+    const selector = page.getByRole('combobox', { name: 'Staff member' })
+    await selector.selectOption(staff[0].id)
+    await page.getByRole('button', { name: 'Assign staff' }).click()
+    await expect(page.getByText('Assignment saved.')).toBeVisible()
+    await page.getByRole('combobox', { name: 'Duty', exact: true }).selectOption('design_approver')
+    await expect(selector.getByRole('option', { name: /Alex Rivera/ })).toBeDisabled()
+    await selector.selectOption(staff[1].id)
+    await page.getByRole('button', { name: 'Assign staff' }).click()
+    await expect(page.getByText('Assignment saved.')).toBeVisible()
+    await page.getByRole('combobox', { name: 'Duty', exact: true }).selectOption('designer')
+    await expect(selector.getByRole('option', { name: /Jamie Cruz/ })).toBeDisabled()
+    await page.getByRole('button', { name: 'Next staff page' }).click()
+    await selector.selectOption(staff[20].id)
+    await page.getByRole('button', { name: 'Replace assignee' }).click()
+    await expect(page.getByText('Assignment saved.')).toBeVisible()
+    expect(work.calls.filter(call => call.name === 'set_email_assignment').map(call => call.body)).toEqual([
+      { p_email: ids.email, p_duty: 'designer', p_user: staff[0].id, p_expected_version: 0 },
+      { p_email: ids.email, p_duty: 'design_approver', p_user: staff[1].id, p_expected_version: 1 },
+      { p_email: ids.email, p_duty: 'designer', p_user: staff[20].id, p_expected_version: 2 },
+    ])
+    expect(work.calls.some(call => call.name === 'assignment_staff' && call.body.p_after === staff[19].id)).toBe(true)
+  })
+
+  test('refetches on version conflict and requires a deliberate edit before retrying', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockSprint2(page, user.id, () => auth.roles)
+    work.conflictNextDraft = true
+    await login(page)
+    await page.goto(`/emails/${ids.email}`)
+    await page.getByLabel('Title (optional)').fill('My proposed title')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByRole('alert')).toContainText('This record changed')
+    await expect(page.getByRole('heading', { name: 'Updated elsewhere' })).toBeVisible()
+    await expect(page.getByLabel('Title (optional)')).toHaveValue('My proposed title')
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+    expect(work.calls.filter(call => call.name === 'update_email_draft')).toHaveLength(1)
+    await page.getByRole('button', { name: 'Load latest draft' }).click()
+    await expect(page.getByLabel('Title (optional)')).toHaveValue('Updated elsewhere')
+    await page.getByLabel('Title (optional)').fill('Reviewed title')
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Reviewed title' })).toBeVisible()
+    expect(work.calls.filter(call => call.name === 'update_email_draft').map(call => call.body.p_expected_version)).toEqual([0, 1])
+  })
+
+  test('assigned employee sees only their duties and loses stale work after reassignment', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockSprint2(page, user.id, () => auth.roles)
+    work.assign(ids.otherEmail, 'copywriter', user.id)
+    work.assign(ids.otherEmail, 'designer', staff[0].id)
+    work.assign(ids.otherEmail, 'builder', user.id)
+    work.emails[1].brief = 'A scoped brief'
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await expect(page.getByText('A scoped brief')).toBeVisible()
+    const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+    await expect(breadcrumb).toContainText('Mountain Studio')
+    await expect(breadcrumb).toContainText('Private series')
+    await expect(breadcrumb.getByRole('link')).toHaveCount(1)
+    await expect(page.getByText('Copywriter', { exact: true })).toBeVisible()
+    await expect(page.getByText('Designer', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0)
+    expect(work.reads.some(call => call.name === 'email_flows' || call.name === 'brands')).toBe(false)
+    expect(work.calls.some(call => call.name === 'assignment_staff')).toBe(false)
+    await page.goto(`/emails/${ids.email}`)
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    await page.goto(`/emails/${ids.otherEmail}`)
+    await expect(page.getByText('A scoped brief')).toBeVisible()
+    work.assign(ids.otherEmail, 'copywriter', staff[1].id)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText('Copywriter', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Builder', { exact: true })).toBeVisible()
+    await expect(page.getByText('A scoped brief')).toBeVisible()
+    work.assign(ids.otherEmail, 'builder', staff[0].id)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    await expect(page.getByText('A scoped brief')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Back to dashboard' }).click()
+    await expect(page.getByText('No assigned emails on this page.')).toBeVisible()
+  })
+
+  test('Admin status grants no implicit work access', async ({ page }) => {
+    const auth = await mockSupabase(page, { admin: true })
+    await mockSprint2(page, user.id, () => auth.roles)
+    await login(page)
+    await expect(page.getByRole('link', { name: 'Accounts', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Brands' })).toHaveCount(0)
+    await expect(page.getByText('No assigned emails on this page.')).toBeVisible()
+    await page.goto(`/brands/${ids.brand}`)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.goto(`/emails/${ids.email}`)
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  })
+
+  test('Strategist cannot browse another brand and can recover from a list error and page its own brands', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const seed = work.brands[0]
+    for (let index = 10; index < 30; index++) work.brands.push({
+      ...seed,
+      id: `e0000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      name: `Managed brand ${index}`,
+    })
+    await login(page)
+    await expect(page.getByRole('link', { name: 'Harbor Studio' })).toBeVisible()
+    work.failNextRead = true
+    await page.getByRole('link', { name: 'Brands', exact: true }).click()
+    await expect(page.getByRole('alert')).toHaveText('Records could not be loaded.')
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('link', { name: 'Harbor Studio' })).toBeVisible()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(page.getByRole('link', { name: 'Managed brand 29' })).toBeVisible()
+    expect(work.reads.at(-1)?.query.get('id')).toBe(`gt.${work.brands[20].id}`)
+    await page.getByRole('button', { name: 'Previous page' }).click()
+    await expect(page.getByRole('link', { name: 'Harbor Studio' })).toBeVisible()
+    for (const url of [`/brands/${ids.otherBrand}`, `/flows/${ids.otherFlow}`, `/emails/${ids.otherEmail}`]) {
+      await page.goto(url)
+      await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    }
+  })
 })
