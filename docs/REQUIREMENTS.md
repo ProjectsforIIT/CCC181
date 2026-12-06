@@ -62,7 +62,7 @@ No numerical availability, load, response-time or recovery target is treated as 
 ## Decision register
 
 Entries remain open except for the scopes explicitly approved below. Owners below are proposed accountable roles pending team confirmation. A/B/C refer to the workstreams in [TASKS](TASKS.md#team-ownership).
-| ID | Decision and proposed disposition | Proposed owner / approver | Work gated |
+| ID | Decision and proposed disposition | Owner / approver | Affected work |
 |---|---|---|---|
 | D01 | Confirm who fulfills US-20 Manager. Propose Strategist within managed brands. | C / JH Studios product owner | T10 managerial visibility |
 | D02 | Confirm whether Campaign in US-18 means flow. Propose scoped flow and email title search. | B / product owner | T09 search semantics |

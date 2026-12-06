@@ -1,7 +1,7 @@
 # JH Studios — Current Handoff
 
 - Sprint 1 local foundation, 3 Dec 2026.
-- Status — Migration 1 is accepted. Migration 2, frontend lifecycle integration, and the identity security corrections through PR #23 are on main. Corrected isolated lifecycle verification passed. Scoped dashboard evidence and hosted staging acceptance remain pending.
+- Status — Sprint 1 has conditional development acceptance. Migration 1 is accepted. Migration 2, frontend lifecycle integration, and the identity security corrections through PR #23 are on main. Corrected isolated lifecycle verification passed. Scoped dashboard evidence and hosted staging acceptance remain pending.
 - Branch — `work`. Local Supabase setup is based on `573cad2`. Use `git rev-parse HEAD` after checkout to confirm the transfer commit.
 - Environment — Cloud workspace source inspection. No verified staging or production URL.
 
@@ -59,9 +59,9 @@
 - Fresh PostgreSQL 17 and PostgREST 16.6 passed six Sprint 2 subtests covering direct API denials, invalid parent references, parent-context minimization, concurrent versions and same-token revocation. The database suite uses synthetic Auth sessions and a locally signed token. The original lifecycle PostgreSQL suite, Edge tests, replay guard tests, lint, typecheck, build, eight unit tests and 16 mocked browser tests passed. GitHub CI repeats the isolated test without hosted credentials.
 - The workspace shell remains available for a frontend integration PR. Workflow transitions, submitted or approved changes and archive/delete operations remain deferred. The accepted Sprint 1 migration files and their reviewed checksums are intact. The historical Migration 2 local replay still stages exactly those three files; later versions are outside its reviewed prefix.
 
-## Sprint 1 implementation and verification
+## Historical Sprint 1 implementation and verification
 
-- Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. The decision register records no approvals. D09 still needs a repository placement/coexistence decision. Migration ownership is confirmed separately. Confirm the invite-only identity and permissions contract before implementing sensitive operations. Hold Sprint 2 schema work until its contracts and Sprint 1 gate are cleared.
+- Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. At the initial review, identity and coexistence approvals were pending. The acceptance and migration records above supersede that baseline.
 - Rechecked the supplied `Agile.docx (1).pdf`. Pages 1–3 and 7–11 support Admin account provisioning, Admin grant/revoke of Strategist access, and valid/invalid login with a scoped dashboard. Pages 23–25 describe the original US-01/US-03 sprint and list Jude Laisac and Duke Paquit under database work. The current Sprint 1 scope includes US-02 under T02 and uses Supabase Auth and Cloudflare Pages. The source gives no decision on the new app's repository placement, Supabase migration ownership, or hosted invite/recovery setup.
 - Used the repository root for reversible local evaluation, with the documented React/Vite/TypeScript layout and no legacy app or data cutover. The shell labels all module placeholders. Its Supabase client handles password sign-in, sign-out, and session changes. Anonymous visitors are sent to sign-in and the account administration route has no controls or data. Work and staff data are unavailable until the backend authorization contract is implemented.
 - `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (8 cases), and `npm run build` passed. All 3 cases in `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e` passed against mocked Auth. They cover anonymous navigation, invalid and valid login, refresh, account-management unavailability, and logout. A synthetic Pages build scoped CSP to the expected origin, contained `index.html` without `404.html`, and omitted an unused environment marker from the bundle.
@@ -90,17 +90,18 @@
 
 ## Blockers and risks
 
-- D01–D09 remain open. Confirm remaining workstream ownership, repository placement and cutover, and core schema, access and workflow contracts. The decision register lists owners and affected work.
+- Independent review of PR #28, Sprint 2 frontend integration, and scoped dashboard evidence remain pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
 
 ## Next steps and sprint
 
-- Record the Sprint 1 identity decisions and migration ownership against the [approval checklist](REQUIREMENTS.md#approval-checklist). Implement and test database authorization on isolated synthetic data. Verify the private repository destination, dedicated staging access and SMTP before a hosted smoke test.
+- For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
 - Review the Sprint 2 backend PR and integrate the workspace against the scoped frontend contract after review.
 
 ## Sprint history
 
 | Sprint | Gate result | Commit/PR | Remaining blocker |
 |---|---|---|---|
-| 0 | Documentation complete; approvals pending | `df9feef` on `origin/work`; latest review uncommitted | Team confirmation and D01–D09 sign-off |
-| 1 | Local shell builds; identity and staging gates open | `7771f55` baseline; local changes | D09 placement, identity contract, private repository and staging access |
-| 2–6 | Pending | — | See backlog dependencies |
+| 0 | Documentation complete | `df9feef` baseline | See open items in the decision register |
+| 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
+| 2 | T03/T04 backend implemented and CI passed | [PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Independent review and frontend integration |
+| 3–6 | Pending | — | See backlog dependencies |

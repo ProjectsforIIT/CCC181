@@ -29,7 +29,7 @@ Confirm the named operator and independent approver, the company identity-verifi
 | I4/I5 and lifecycle delivery | Policies approved and implementation under review. Offline Edge and PostgreSQL tests pass. Verify deployed Supabase Auth integration, real AAL2, invite and recovery delivery, and operational approvals before closing AC-01 or AC-02. Migration 1 verified valid and invalid login for AC-03, and scoped dashboard evidence remains open. [Migration 2 verification gates](MIGRATION_2_IDENTITY_LIFECYCLE.md#operational-acceptance-and-validation) |
 | Staging and developer setup | Verify the approved private repository destination and access-restricted synthetic staging, or record the deployment blocker. Approve the staging domain, Auth redirects and transactional mail arrangements before testing delivery. Local Docker replay remains unverified in Cloud after the storage failure. |
 
-Agent 1 retains canonical migration ownership. Agent 3 coordinates integration, staging and live evidence. D05, D07, D08, and the remaining D09 decisions stay open. [Sprint 1 tasks](TASKS.md) · [Acceptance criteria](TESTING.md) · [Deployment](DEPLOYMENT.md)
+Agent 1 retains canonical migration ownership. Agent 3 coordinates integration, staging and live evidence. D05, D07 and D08 were subsequently approved for Sprint 2. The remaining D09 hosted and operational decisions are open. [Sprint 2 decisions](SPRINT_2_DECISIONS.md) [Sprint 1 tasks](TASKS.md) · [Acceptance criteria](TESTING.md) · [Deployment](DEPLOYMENT.md)
 
 ## Second independent Migration 1 replay
 
