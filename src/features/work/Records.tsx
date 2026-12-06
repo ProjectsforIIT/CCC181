@@ -188,11 +188,15 @@ export function EmailList({ client, flow, viewer, strategist }: {
 }) {
   const cursor = useCursor()
   const { after } = cursor
+  const [stage, setStage] = useState('')
+  const [status, setStatus] = useState('')
   const load = useCallback(async (signal: AbortSignal) => {
     const query = viewer && !strategist
       ? client.from('emails').select('*,email_assignments!inner(user_id)').eq('email_assignments.user_id', viewer)
       : client.from('emails').select('*')
     const scoped = flow ? query.eq('flow_id', flow) : query
+    if (stage) scoped.eq('stage', stage)
+    if (status) scoped.eq('status', status)
     if (after) scoped.gt('id', after)
     const emails = await read(scoped.order('id').limit(pageSize).abortSignal(signal)) ?? []
     return Promise.all(emails.map(async email => {
@@ -203,12 +207,33 @@ export function EmailList({ client, flow, viewer, strategist }: {
       const allowed = permittedActions(email, next ?? null, viewer, submission)
       return { email, id: email.id, next, actions: allowed.map(action => actionDetails(action).label) }
     }))
-  }, [after, client, flow, strategist, viewer])
+  }, [after, client, flow, stage, status, strategist, viewer])
   const { result, reload } = useWorkRead(load)
   return <section className={panel}>
     <h2 className="text-lg font-semibold">{strategist ? 'Work queue' : viewer ? 'Assigned work' : 'Emails'}</h2>
+    {viewer && <>
+      <EmailCounts client={client} viewer={viewer} strategist={Boolean(strategist)} />
+      <fieldset className="mt-4 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-semibold">Filter work</legend>
+        <label className="block text-sm font-medium">Stage
+          <select className={field} value={stage} onChange={event => { setStage(event.target.value); cursor.reset() }}>
+            <option value="">All stages</option>
+            {stages.map(value => <option key={value} value={value}>{workflowLabel(value)}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">Status
+          <select className={field} value={status} onChange={event => { setStatus(event.target.value); cursor.reset() }}>
+            <option value="">All statuses</option>
+            {statuses.map(value => <option key={value} value={value}>{workflowLabel(value)}</option>)}
+          </select>
+        </label>
+        {(stage || status) && <Button variant="outline" className="justify-self-start sm:col-span-2"
+          onClick={() => { setStage(''); setStatus(''); cursor.reset() }}>Clear filters</Button>}
+      </fieldset>
+    </>}
     {result.status === 'ready'
-      ? <WorkList rows={result.data} cursor={cursor} empty={strategist ? 'No visible emails on this page.' : viewer ? 'No assigned emails on this page.' : 'No emails on this page.'}>
+      ? <WorkList rows={result.data} cursor={cursor} empty={stage || status ? 'No emails match these filters.'
+        : strategist ? 'No visible emails on this page.' : viewer ? 'No assigned emails on this page.' : 'No emails on this page.'}>
         {({ email, next, actions }) => (
           <div className="space-y-1">
             <Link className={workLink} to={`/emails/${email.id}`}>{emailTitle(email)}</Link>
@@ -226,4 +251,42 @@ export function EmailList({ client, flow, viewer, strategist }: {
       </WorkList>
       : <WorkStatus status={result.status} reload={reload} />}
   </section>
+}
+
+const stages = ['brief', 'copywriting', 'copy_approval', 'design', 'design_approval', 'client_approval', 'build', 'check', 'deployment']
+const statuses = ['draft', 'in_progress', 'awaiting_review', 'revision_requested', 'pending', 'on_hold']
+const counters = [
+  { label: 'Visible emails', status: '' },
+  { label: 'In progress', status: 'in_progress' },
+  { label: 'Awaiting review', status: 'awaiting_review' },
+  { label: 'On hold', status: 'on_hold' },
+]
+
+function EmailCounts({ client, viewer, strategist }: {
+  client: WorkSupabaseClient; viewer: string; strategist: boolean
+}) {
+  const load = useCallback((signal: AbortSignal) => Promise.all(counters.map(async ({ label, status }) => {
+    const query = strategist
+      ? client.from('emails').select('id', { head: true, count: 'exact' })
+      : client.from('emails').select('id,email_assignments!inner(user_id)', { head: true, count: 'exact' })
+        .eq('email_assignments.user_id', viewer)
+    if (status) query.eq('status', status)
+    const { count, error } = await query.abortSignal(signal)
+    if (error) throw error
+    if (count === null) throw new Error('Email count unavailable')
+    return { label, count }
+  })), [client, strategist, viewer])
+  const { result, reload } = useWorkRead(load)
+  if (result.status === 'loading') return <p role="status" className="mt-2 text-sm text-muted">Loading work counts…</p>
+  if (result.status !== 'ready') return <div className="mt-2">
+    <p role="status" className="text-sm text-muted">Work counts unavailable.</p>
+    <Button variant="outline" className="mt-2" onClick={() => reload()}>Reload counts</Button>
+  </div>
+
+  return <dl aria-label="Work queue counts" className="mt-3 grid grid-cols-2 gap-2">
+    {result.data.map(({ label, count }) => <div key={label} className="rounded-lg bg-page px-3 py-2">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="mt-0.5 text-xl font-semibold tabular-nums">{count}</dd>
+    </div>)}
+  </dl>
 }

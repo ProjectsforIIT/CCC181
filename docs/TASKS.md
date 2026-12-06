@@ -23,9 +23,9 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T05 | 3 | Copy/design submission + approvals + revision US08–10 | A/C | Accepted for development | PR #33 resolves D07. The direct authenticated API rejects malformed links with unchanged state, version, evidence and history. |
 | T06 | 3 | Client approval, build/check/deployment US11–12/15 | A/C | Accepted for development | Mocked browser cases cover client hold and revision, fresh review, build correction, passing Check and deployment confirmation. |
 | T07 | 3 | Handoff + status/next action/history recording US13–14/19 | B/C | Accepted for development | Mocked browser cases cover scoped next actions, history paging, stale versions and identical-request retry. Scoped handoffs and combined history verified against isolated PostgREST. |
-| T08 | 4 | Private attachment handling US16 | A/C | Backend implemented; independent review pending | Scoped upload/download tests |
-| T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Backend implemented; independent review pending | Scoped UI and no-results tests |
-| T10 | 4 | Completed/archive view US20 | B/A | Backend implemented; independent review pending | D01/D03 agreed, archive tests |
+| T08 | 4 | Private attachment handling US16 | A/C | Backend implemented; review pending | D09 attachment scope approved. Isolated PostgREST and handler checks passed. Full Storage/Edge Runtime and frontend integration remain pending. |
+| T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Dashboard merged; search backend implemented | Scoped filters, counts, paging and revocation verified. D02 search verified in isolated PostgREST. Search UI and independent review remain pending. |
+| T10 | 4 | Completed/archive view US20 | B/A | Backend implemented; review pending | D01/D03 approved. Archive/restore, retention and scope verified in isolated PostgREST. Archive UI remains pending. |
 | T11 | 5 | Full functional/security/integration/UAT, fixes | All | Backlog | Actual report + decision |
 | T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
 

@@ -25,11 +25,12 @@ async function request(path, { token, method = 'GET', body } = {}) {
   const headers = { 'Accept-Profile': 'public', 'Content-Profile': 'public' }
   if (token) headers.Authorization = `Bearer ${token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (method === 'HEAD') headers.Prefer = 'count=exact'
   const response = await fetch(origin + path, {
     method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000), redirect: 'error',
   })
   const text = await response.text()
-  return { status: response.status, data: text ? JSON.parse(text) : null }
+  return { status: response.status, data: text ? JSON.parse(text) : null, range: response.headers.get('content-range') }
 }
 
 function expect(result, status, code) {
@@ -256,6 +257,21 @@ test('Sprint 2 core records and duties through PostgREST', { timeout: 60000 }, a
     assert.deepEqual(await list(worker.token, 'emails'), [{ id: email.id }])
     assert.deepEqual(await list(worker.token, 'brands'), [])
     assert.deepEqual(await list(worker.token, 'email_flows'), [])
+    const assignedDrafts = '/emails?select=id,email_assignments!inner(user_id)&stage=eq.brief&status=eq.draft'
+      + `&email_assignments.user_id=eq.${worker.id}`
+    const countDrafts = (token, path = assignedDrafts) => request(path, { token, method: 'HEAD' })
+    const scopedCount = await countDrafts(worker.token)
+    expect(scopedCount, 200)
+    assert.equal(scopedCount.range, '0-0/1')
+    const foreignCount = await countDrafts(worker.token, `${assignedDrafts}&id=eq.${foreign.id}`)
+    expect(foreignCount, 200)
+    assert.match(foreignCount.range, /\/0$/)
+    const adminCount = await countDrafts(admin.token, '/emails?select=id&status=eq.draft')
+    expect(adminCount, 200)
+    assert.match(adminCount.range, /\/0$/)
+    const anonymousCount = await countDrafts(undefined, '/emails?select=id')
+    expect(anonymousCount, 401)
+    assert.equal(anonymousCount.range, null)
     assert.deepEqual(expect(await rpc(worker.token, 'email_parent_context', { p_email: email.id }), 200), [{
       brand_id: brand.id, brand_name: brand.name, flow_id: flow.id, flow_name: flow.name,
     }])
@@ -265,6 +281,9 @@ test('Sprint 2 core records and duties through PostgREST', { timeout: 60000 }, a
     email = expect(await assign(owner, email.id, email.version, 'copywriter', replacement.id), 200)
     assert.deepEqual(await list(worker.token, 'emails'), [])
     assert.deepEqual(await list(worker.token, 'email_assignments', 'duty'), [])
+    const revokedCount = await countDrafts(worker.token)
+    expect(revokedCount, 200)
+    assert.match(revokedCount.range, /\/0$/)
     assert.deepEqual(expect(await rpc(worker.token, 'email_parent_context', { p_email: email.id }), 200), [])
     assert.deepEqual(await list(replacement.token, 'emails'), [{ id: email.id }])
     const event = await db.query('select action, prior_user_id, new_user_id, actor_id from work_private.email_draft_events where email_id=$1 and email_version=$2', [email.id, email.version])
