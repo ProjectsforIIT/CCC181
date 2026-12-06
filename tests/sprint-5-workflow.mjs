@@ -8,18 +8,20 @@ export async function verifyWorkflow({ browser, appOrigin, signIn, accounts, set
     return page
   }
   const { manager, worker, outsider, contributor } = accounts
-  const title = 'Sprint 5 workflow email'
+  const title = 'Sprint 5 <em>email</em>'
+  const brandName = 'Sprint 5 <em>brand</em>'
+  const flowName = 'Sprint 5 <em>flow</em>'
   const brief = 'Synthetic <strong>launch</strong> & quoted text.'
   setPhase('strategist creates brand flow and brief')
   const strategist = await workspace(manager)
   await strategist.getByRole('link', { name: 'Brands', exact: true }).click()
-  await strategist.getByLabel('Name', { exact: true }).fill('Sprint 5 browser brand')
+  await strategist.getByLabel('Name', { exact: true }).fill(brandName)
   await strategist.getByRole('button', { name: 'Create brand' }).click()
-  await expect(strategist.getByRole('heading', { name: 'Sprint 5 browser brand', exact: true })).toBeVisible()
+  await expect(strategist.getByRole('heading', { name: brandName, exact: true })).toBeVisible()
   const flow = strategist.locator('form').filter({ has: strategist.getByRole('heading', { name: 'Create flow' }) })
-  await flow.getByLabel('Name', { exact: true }).fill('Sprint 5 browser flow')
+  await flow.getByLabel('Name', { exact: true }).fill(flowName)
   await flow.getByRole('button', { name: 'Create flow' }).click()
-  await expect(strategist.getByRole('heading', { name: 'Sprint 5 browser flow', exact: true })).toBeVisible()
+  await expect(strategist.getByRole('heading', { name: flowName, exact: true })).toBeVisible()
   await strategist.getByRole('button', { name: 'Create draft' }).click()
   await strategist.getByLabel('Title (optional)').fill(title)
   await strategist.getByLabel('Brief (optional)').fill(brief)
@@ -40,6 +42,12 @@ export async function verifyWorkflow({ browser, appOrigin, signIn, accounts, set
   }
 
   const copyAndDesign = await workspace(contributor)
+  setPhase('two assigned duties do not confer administration access')
+  await copyAndDesign.goto(appOrigin + '/admin/users')
+  await expect(copyAndDesign.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  await copyAndDesign.goto(emailUrl)
+  await expect(copyAndDesign.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  await expect(copyAndDesign.locator('em').filter({ hasText: 'email' })).toHaveCount(0)
   const approver = await workspace(outsider)
   const builder = await workspace(worker)
   setPhase('assigned email appears in real scoped search')

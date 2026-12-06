@@ -11,22 +11,34 @@ const apiOrigin = 'http://127.0.0.1:54321'
 const { publishableKey, worker, outsider, manager, contributor, title, emailId, admin, delivery } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
 if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error('Expected a local publishable key.')
 
-const vite = spawn(process.execPath, [
-  'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4173', '--strictPort',
-], {
-  stdio: 'ignore',
-  env: { ...process.env, VITE_SUPABASE_URL: apiOrigin, VITE_SUPABASE_PUBLISHABLE_KEY: publishableKey },
-})
-
+let vite
 let phase = 'start Vite'
 let browser
-try {
+
+async function startFrontend() {
+  vite = spawn(process.execPath, [
+    'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4173', '--strictPort',
+  ], {
+    stdio: 'ignore',
+    env: { ...process.env, VITE_SUPABASE_URL: apiOrigin, VITE_SUPABASE_PUBLISHABLE_KEY: publishableKey },
+  })
   for (let attempt = 0; ; attempt++) {
     if (vite.exitCode !== null || attempt === 50) throw new Error('Vite failed to start.')
     const response = await fetch(appOrigin, { signal: AbortSignal.timeout(500) }).catch(() => null)
-    if (response?.ok) break
+    if (response?.ok) return
     await delay(200)
   }
+}
+
+async function stopFrontend() {
+  if (vite?.exitCode !== null) return
+  const exited = once(vite, 'exit')
+  vite.kill()
+  await exited
+}
+
+try {
+  await startFrontend()
   browser = await chromium.launch()
   const page = await browser.newPage({ acceptDownloads: true })
 
@@ -41,6 +53,15 @@ try {
   phase = 'assigned employee signs in through real Auth and opens scoped work'
   await page.goto(appOrigin)
   await signIn(page, worker)
+  phase = 'keyboard bypass focuses the workspace main landmark'
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to main content' })
+  await expect(skip).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
 
@@ -53,6 +74,12 @@ try {
   })
   await attachments.getByRole('button', { name: 'Upload attachment' }).click()
   await expect(attachments.getByText('Attachment uploaded.', { exact: true })).toBeVisible()
+  phase = 'attachment survives replacement of the isolated frontend process'
+  const previousPid = vite.pid
+  await stopFrontend()
+  await startFrontend()
+  expect(vite.pid).not.toBe(previousPid)
+  await page.reload()
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     attachments.getByRole('button', { name: 'Download ' + filename }).click(),
@@ -60,10 +87,12 @@ try {
   expect(download.suggestedFilename()).toBe(filename)
   expect(await readFile(await download.path())).toEqual(bytes)
 
-  phase = 'sign out, switch accounts in the same browser and deny stale deep link'
+  phase = 'first tab signs out and signs in as unassigned employee'
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await signIn(page, outsider)
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  phase = 'unassigned employee direct request returns no record'
   const denied = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.origin === apiOrigin && url.pathname === '/rest/v1/emails' &&
@@ -80,8 +109,12 @@ try {
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Assigned work' })).toBeVisible()
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+  phase = 'fresh navigation after browser history keeps the new account scope'
   await page.goForward()
   await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
 
   await verifyWorkflow({
     browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
@@ -93,9 +126,5 @@ try {
   process.exitCode = 1
 } finally {
   await browser?.close()
-  if (vite.exitCode === null) {
-    const exited = once(vite, 'exit')
-    vite.kill()
-    await exited
-  }
+  await stopFrontend()
 }

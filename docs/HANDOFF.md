@@ -127,6 +127,10 @@ Merged PRs [#36](https://github.com/ProjectsforIIT/CCC181/pull/36), [#37](https:
 - The combined disposable Chromium run passed Admin MFA, invitation and activation, existing-session role and account changes, scoped dashboards, record creation, the approved workflow, Storage transfers, search, and archive/restore. [Combined run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47677406559)
 - T11 remains open for independent review and the outstanding evidence in the report. The report distinguishes live browser, disposable API and mocked evidence and tracks remaining mandatory checks, the role-based UAT script and hosted release gates. Stakeholder UAT is pending. [Sprint 5 test report](TEST_REPORT.md) · [Integration review](https://github.com/ProjectsforIIT/CCC181/pull/40)
 
+### Merged Sprint 5 follow-up
+
+PRs #40 and #41 are merged. Final main `e795fb5` passed all three CI jobs, including the keyboard regression. The closure runner passed multi-duty negative access, literal text, same-tab history and reload isolation, keyboard focus and attachment persistence across frontend process replacement. Internal validation is CHANGES REQUIRED because cross-tab isolation remains unverified. The synthetic recovery procedure is prepared, with execution and hosted operational acceptance pending. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) · [Evidence and recovery procedure](TEST_REPORT.md#t11-follow-up-on-merged-main)
+
 ## Historical Sprint 1 implementation and verification
 
 - Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. At the initial review, identity and coexistence approvals were pending. The acceptance and migration records above supersede that baseline.
