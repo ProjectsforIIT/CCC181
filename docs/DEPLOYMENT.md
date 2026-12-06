@@ -41,6 +41,12 @@ Use the project's browser-safe `sb_publishable_` key. The dev server supports a 
 3. Deploy only required Edge Functions with `supabase functions deploy <FUNCTION_NAME> --project-ref <STAGING_REF>`; use server-side secret management and verify auth/authorization inside each function. Enable JWT verification where compatible with selected signing setup; never trust unauthenticated requests.
 4. Verify RLS/grants on every exposed table/view/RPC, private storage bucket/policies, scoped file paths and protected audit records. Bootstrap initial admin with controlled out-of-band process, enforce MFA and verify no default password. Seed only synthetic data in staging.
 
+### T12 migration approval gate
+
+The designated synthetic target is `ccc181-dev-replay-01` (`lrqqronkzseghtidunhc`). Its reported starting point is M1 with no Auth users, profiles, role grants, or Storage data. Once the workflow is reviewed and merged, run **Read-only synthetic staging migration preflight** from main and obtain approval in the existing `supabase-disposable` environment. The workflow checks scoped credentials, M1 catalog and baseline, and the exact pending migration list. It has no migration application step.
+
+Before seeking deployment approval, record the preflight run and commit, approved encrypted backup destination and custodian, verified pre-migration logical export and checksums, separate Storage inventory/export, and the approved isolated restore target and rollback owner. The accepted Sprint 5 disposable recovery drill supplies the rehearsal. A staging snapshot and hosted recovery have their own evidence. Preserve Auth settings and migration history in the recovery record. Explicit deployment approval remains required after these checks.
+
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
 1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
 2. Configure staging `VITE_SUPABASE_URL` and browser-safe publishable key in build environment. Separate preview and production project variables. Do not put backend secrets in static frontend builds.
