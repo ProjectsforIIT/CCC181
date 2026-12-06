@@ -561,6 +561,7 @@ test.describe('Sprint 2 workspaces', () => {
     auth.roles = ['strategist']
     const work = await mockWork(page, user.id, () => auth.roles)
     await login(page)
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
     await page.goto(`/emails/${ids.email}`)
     await page.getByRole('combobox', { name: 'Duty', exact: true }).selectOption('designer')
     const selector = page.getByRole('combobox', { name: 'Staff member' })
