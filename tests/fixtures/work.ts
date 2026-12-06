@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import type { Tables } from '../../src/types/database.sprint3'
+import type { Tables } from '../../src/types/database.sprint4'
 
 const origin = 'http://127.0.0.1:54321'
 const timestamp = '2026-01-01T00:00:00Z'
@@ -21,13 +21,16 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     { ...versioned, id: ids.flow, name: 'Welcome series', brand_id: ids.brand, description: null },
     { ...versioned, id: ids.otherFlow, name: 'Private series', brand_id: ids.otherBrand, description: null },
   ]
-  const draft = { ...versioned, brief: null, deadline_at: null, stage: 'brief', status: 'draft' }
+  const draft = { ...versioned, archived_at: null, archived_by: null, brief: null, deadline_at: null, stage: 'brief', status: 'draft' }
   const emails: Tables<'emails'>[] = [
     { ...draft, id: ids.email, title: 'Welcome email', flow_id: ids.flow },
     { ...draft, id: ids.otherEmail, title: 'Private email', flow_id: ids.otherFlow },
   ]
   const assignments: Tables<'email_assignments'>[] = []
   const events: Tables<'email_workflow_events'>[] = []
+  const attachments: Tables<'email_attachments'>[] = []
+  const archiveHistory: { email_id: string; action: string; version: number; actor_id: string; occurred_at: string }[] = []
+  const attachmentBytes = new Map<string, Buffer>()
   const outcomes: Record<string, [string, string]> = {
     start_copy: ['copywriting', 'in_progress'], submit_copy: ['copy_approval', 'awaiting_review'],
     request_copy_revision: ['copywriting', 'revision_requested'], approve_copy: ['design', 'in_progress'],
@@ -39,7 +42,13 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     record_deployed: ['deployment', 'deployed'],
   }
   const state = {
-    brands, flows, emails, assignments, events,
+    brands, flows, emails, assignments, events, attachments,
+    archiveConflict: false,
+    searchError: false,
+    uploadMode: undefined as 'lost-finalized' | 'lost-unwritten' | 'invalid' | undefined,
+    holdUpload: undefined as Promise<void> | undefined,
+    denyDownload: false,
+    transfers: [] as Array<{ operation: string; id: string; header?: string; mediaType?: string; bytes?: number }>,
     workflowResponse: undefined as 'uncertain' | 'conflict' | 'denied' | undefined,
     nextOverride: new Map<string, string | null>(),
     record(email: Tables<'emails'>, action: string, actor: string, evidence?: string, version?: number, confirmed = false,
@@ -70,7 +79,8 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     brands.some(row => row.id === brandId && row.strategist_id === userId)
   const ownsFlow = (flowId: string) => flows.some(row => row.id === flowId && ownsBrand(row.brand_id))
   const ownsEmail = (emailId: string) => emails.some(row => row.id === emailId && ownsFlow(row.flow_id))
-  const assigned = (emailId: string) => assignments.some(row => row.email_id === emailId && row.user_id === userId)
+  const assigned = (emailId: string) => emails.some(row => row.id === emailId && !row.archived_at) &&
+    assignments.some(row => row.email_id === emailId && row.user_id === userId)
 
   await page.route(`${origin}/rest/v1/**`, async route => {
     const request = route.request()
@@ -92,21 +102,27 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
         email_flows: flows.filter(row => ownsBrand(row.brand_id)),
         emails: emails.filter(row => ownsFlow(row.flow_id) || assigned(row.id)),
         email_workflow_events: events.filter(row => ownsEmail(row.email_id) || assigned(row.email_id)),
-        email_assignments: assignments.filter(row => ownsEmail(row.email_id) || row.user_id === userId),
+        email_assignments: assignments.filter(row => ownsEmail(row.email_id) || (row.user_id === userId && assigned(row.email_id))),
+        email_attachments: attachments.filter(row => row.finalized_at && (ownsEmail(row.email_id) || assigned(row.email_id))),
       }
       const rows = tables[name as keyof typeof tables]
       expect(rows, name).toBeDefined()
       const filtered = rows.filter(row => Object.entries(filters).every(([key, value]) => {
         const [operator, argument] = value.split('.', 2)
+        if (key === 'email_flows.brands.strategist_id') return 'id' in row && ownsEmail(row.id)
+        if (operator === 'is') return row[key as keyof typeof row] === null
+        if (operator === 'not') return row[key as keyof typeof row] !== null
         if (operator === 'eq') {
           return key === 'email_assignments.user_id'
             ? assignments.some(assignment => 'id' in row && assignment.email_id === row.id && assignment.user_id === argument)
-            : row[key as keyof typeof row] === argument
+            : String(row[key as keyof typeof row]) === value.slice(3)
         }
         if (operator === 'lte') return 'version' in row && row.version <= Number(argument)
         if (operator === 'in') return 'version' in row && argument.slice(1, -1).split(',').includes(String(row.version))
         return operator !== 'gt' || ('id' in row && row.id > argument)
       }))
+      if (filters.order === 'id.asc') filtered.sort((a, b) => 'id' in a && 'id' in b ? a.id.localeCompare(b.id) : 0)
+      if (filters.order?.startsWith('finalized_at.desc')) filtered.reverse()
       if (filters.order === 'version.desc') filtered.sort((a, b) =>
         Number('version' in b ? b.version : 0) - Number('version' in a ? a.version : 0))
       if (request.method() === 'HEAD') {
@@ -120,6 +136,34 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     const body = request.postDataJSON() as Record<string, string>
     const denied = () => route.fulfill({ status: 403, json: { code: '42501' } })
     const conflict = () => route.fulfill({ status: 409, json: { code: 'PT409' } })
+    if (name === 'search_work') {
+      state.calls.push({ name, body })
+      if (state.searchError) return route.fulfill({ status: 400, json: { code: '22023' } })
+      const rows = body.p_kind === 'flow'
+        ? flows.filter(row => ownsFlow(row.id) || emails.some(email => email.flow_id === row.id && assigned(email.id)))
+          .map(row => ({ id: row.id, name: row.name, flow_id: row.id, brand_id: row.brand_id }))
+        : emails.filter(row => ownsEmail(row.id) || assigned(row.id)).map(row => ({
+          id: row.id, name: row.title, flow_id: row.flow_id, brand_id: flows.find(flow => flow.id === row.flow_id)!.brand_id,
+        }))
+      return route.fulfill({ json: rows.filter(row => row.name?.toLowerCase().includes(body.p_query.toLowerCase()) &&
+        (!body.p_after || row.id > body.p_after)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, Number(body.p_limit)) })
+    }
+    if (name === 'set_email_archive') {
+      state.calls.push({ name, body })
+      const email = emails.find(row => row.id === body.p_email)
+      if (!email || !ownsEmail(email.id)) return denied()
+      if (state.archiveConflict) {
+        state.archiveConflict = false
+        email.version++
+        return conflict()
+      }
+      const archive = Boolean(body.p_archive)
+      if (email.version !== Number(body.p_expected_version) || email.status !== 'deployed' || Boolean(email.archived_at) === archive) return conflict()
+      Object.assign(email, { archived_at: archive ? timestamp : null, archived_by: archive ? userId : null, version: email.version + 1 })
+      archiveHistory.push({ email_id: email.id, actor_id: userId, action: archive ? 'email_archived' : 'email_restored',
+        version: email.version, occurred_at: timestamp })
+      return route.fulfill({ json: email })
+    }
     if (name === 'email_workflow_next') {
       const email = emails.find(row => row.id === body.p_email)
       if (!email || !(ownsEmail(email.id) || assigned(email.id))) return route.fulfill({ json: [] })
@@ -133,8 +177,8 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     }
     if (name === 'email_history') {
       if (!(ownsEmail(body.p_email) || assigned(body.p_email))) return route.fulfill({ json: [] })
-      const rows = events.filter(event => event.email_id === body.p_email &&
-        (!body.p_before || event.version < Number(body.p_before))).reverse()
+      const rows = [...events, ...archiveHistory].filter(event => event.email_id === body.p_email &&
+        (!body.p_before || event.version < Number(body.p_before))).sort((a, b) => b.version - a.version)
       return route.fulfill({ json: rows.slice(0, Number(body.p_limit)) })
     }
     if (name === 'transition_email') {
@@ -224,6 +268,49 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
       default:
         throw new Error(`Unexpected work call: ${name}`)
     }
+  })
+  await page.route(`${origin}/functions/v1/email-attachments?**`, async route => {
+    const request = route.request()
+    const headers = {
+      'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': 'authorization, apikey, content-type, x-file-name',
+    }
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const payload = request.headers().authorization?.split('.')[1]
+    expect(payload && JSON.parse(Buffer.from(payload, 'base64url').toString()).sub).toBe(userId)
+    const params = new URL(request.url()).searchParams
+    if (request.method() === 'GET') {
+      const attachmentId = params.get('id') ?? ''
+      state.transfers.push({ operation: 'download', id: attachmentId })
+      const item = attachments.find(row => row.id === attachmentId)
+      if (!item || state.denyDownload || !(ownsEmail(item.email_id) || assigned(item.email_id))) {
+        return route.fulfill({ status: 404, headers })
+      }
+      return route.fulfill({ headers, contentType: 'application/octet-stream',
+        body: attachmentBytes.get(item.id) ?? Buffer.alloc(item.byte_size) })
+    }
+    const emailId = params.get('email_id') ?? ''
+    const email = emails.find(row => row.id === emailId)
+    const header = request.headers()['x-file-name']
+    const mediaType = request.headers()['content-type']
+    const body = request.postDataBuffer() ?? Buffer.alloc(0)
+    state.transfers.push({ operation: 'upload', id: emailId, header, mediaType, bytes: body.length })
+    await state.holdUpload
+    if (!email || email.archived_at || email.status === 'deployed' || !(ownsEmail(emailId) || assigned(emailId))) {
+      return route.fulfill({ status: 403, headers })
+    }
+    const mode = state.uploadMode
+    state.uploadMode = undefined
+    if (mode === 'invalid') return route.fulfill({ status: 415, headers })
+    if (mode === 'lost-unwritten') return route.fulfill({ status: 503, headers })
+    const attachment = {
+      id: id(nextId++), email_id: emailId, uploaded_by: userId, display_name: decodeURIComponent(header ?? ''),
+      media_type: mediaType, byte_size: body.length, created_at: timestamp, finalized_at: timestamp, abandoned_at: null,
+    }
+    attachments.push(attachment)
+    attachmentBytes.set(attachment.id, body)
+    if (mode === 'lost-finalized') return route.fulfill({ status: 503, headers })
+    return route.fulfill({ status: 201, headers, json: { id: attachment.id } })
   })
   return state
 }

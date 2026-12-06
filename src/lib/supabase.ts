@@ -1,6 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Database } from '../types/database.lifecycle'
-import type { Database as WorkDatabase } from '../types/database.sprint3'
+import type { Database as WorkDatabase } from '../types/database.sprint4'
 import { readSupabaseConfig } from './supabase-config'
 
 const config = readSupabaseConfig({
@@ -46,4 +46,12 @@ export async function updateCallbackPassword(
   if (response.status === 401 || response.status === 403) return false
   if (!response.ok) throw new Error('Password update failed')
   return true
+}
+
+// Only the attachment gateway receives bytes. It verifies the session and object scope.
+export function attachmentRequest(token: string, parameter: 'email_id' | 'id', id: string) {
+  if (!config) throw new Error('Supabase is unavailable')
+  const url = new URL('/functions/v1/email-attachments', config.url)
+  url.searchParams.set(parameter, id)
+  return { url, headers: { apikey: config.publishableKey, Authorization: `Bearer ${token}` } }
 }

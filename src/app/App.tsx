@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { Workspace } from '../components/layout/Workspace'
 import { Button } from '../components/ui/button'
 import type { CapturedCallback } from '../features/auth/callback-link'
@@ -10,6 +10,9 @@ import { EmailRoute } from '../features/emails/EmailWorkspace'
 import { AccountManagement } from '../features/identity/AccountManagement'
 import { AdminMfa } from '../features/identity/AdminMfa'
 import { useLiveIdentity } from '../features/identity/use-live-identity'
+import { CompletedWork } from '../features/work/CompletedWork'
+import { WorkSearch } from '../features/work/WorkSearch'
+import { isWorkId } from '../features/work/data'
 import { Brands, EmailList, RecordRoute } from '../features/work/Records'
 import { createWorkSupabase, type AppSupabaseClient } from '../lib/supabase'
 
@@ -25,6 +28,9 @@ function AccessDenied() {
 
 function ProtectedWorkspace({ client, session }: { client: AppSupabaseClient; session: Session }) {
   const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const requestedFlow = params.get('flow') ?? undefined
+  const flow = isWorkId(requestedFlow) ? requestedFlow : undefined
   const token = session.access_token
   const work = useMemo(() => createWorkSupabase(token), [token])
   const { result, refresh } = useLiveIdentity(client, session, pathname)
@@ -48,7 +54,7 @@ function ProtectedWorkspace({ client, session }: { client: AppSupabaseClient; se
   const admin = roles.includes('admin')
   const strategist = roles.includes('strategist')
   const links = [{ to: '/dashboard', label: 'Dashboard' }]
-  if (strategist) links.push({ to: '/brands', label: 'Brands' })
+  if (strategist) links.push({ to: '/brands', label: 'Brands' }, { to: '/completed', label: 'Completed' })
   if (admin) links.push({ to: '/admin/users', label: 'Accounts' })
   return (
     <Workspace client={client} links={links}>
@@ -58,23 +64,34 @@ function ProtectedWorkspace({ client, session }: { client: AppSupabaseClient; se
             <h1 className="text-2xl font-semibold">Dashboard</h1>
             <p className="mt-2 font-medium">{displayName}</p>
             <p className="mt-1 text-sm text-muted">{[admin && 'Administrator', strategist && 'Strategist'].filter(Boolean).join(' · ') || 'Employee'}</p>
-            <div className="mt-5 grid items-start gap-4 md:grid-cols-[3fr_2fr]">
-              <EmailList client={work} viewer={session.user.id} strategist={strategist} />
-              {strategist && <Brands client={work} heading={false} />}
-              {admin && (
-                <section className="rounded-lg border border-line bg-white p-5">
-                  <h2 className="text-lg font-semibold">Accounts and access</h2>
-                  <Link className="mt-2 inline-block text-accent underline" to="/admin/users">Manage employee accounts</Link>
-                </section>
-              )}
+            <div className="mt-5"><WorkSearch client={work} /></div>
+            <div className="mt-4 grid items-start gap-4 md:grid-cols-[3fr_2fr]">
+              <div className="min-w-0 space-y-4">
+                {flow && <p className="flex flex-wrap items-center gap-2 text-sm">
+                  Showing the selected flow. <Link to="/dashboard" className="font-semibold text-accent underline">Show all flows</Link>
+                </p>}
+                <EmailList key={flow} client={work} flow={flow} viewer={session.user.id} strategist={strategist} />
+              </div>
+              <div className="min-w-0 space-y-4">
+                {strategist && <Brands client={work} heading={false} />}
+                {admin && (
+                  <section className="rounded-lg border border-line bg-white p-5">
+                    <h2 className="text-lg font-semibold">Accounts and access</h2>
+                    <Link className="mt-2 inline-block text-accent underline" to="/admin/users">Manage employee accounts</Link>
+                  </section>
+                )}
+              </div>
             </div>
           </>
         } />
         <Route path="/brands" element={strategist ? <Brands client={work} /> : <AccessDenied />} />
         <Route path="/brands/:id" element={strategist ? <RecordRoute client={work} kind="brand" /> : <AccessDenied />} />
         <Route path="/flows/:id" element={strategist ? <RecordRoute client={work} kind="flow" /> : <AccessDenied />} />
-        <Route path="/emails/:id" element={<EmailRoute client={work} strategist={strategist} userId={session.user.id} />} />
-        <Route path="/archive" element={<AccessDenied />} />
+        <Route path="/emails/:id" element={<EmailRoute client={work} strategist={strategist} userId={session.user.id} token={token} />} />
+        <Route path="/completed" element={strategist
+          ? <CompletedWork key="completed" client={work} viewer={session.user.id} archived={false} /> : <AccessDenied />} />
+        <Route path="/archive" element={strategist
+          ? <CompletedWork key="archive" client={work} viewer={session.user.id} archived /> : <AccessDenied />} />
         <Route path="/admin/users" element={!admin ? <AccessDenied /> : aal2
           ? <AccountManagement client={client} token={session.access_token} onAccessDenied={refresh} />
           : <Navigate replace to="/admin/mfa" />} />

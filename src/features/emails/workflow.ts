@@ -1,5 +1,5 @@
 import type { WorkSupabaseClient } from '../../lib/supabase'
-import type { Database, Tables } from '../../types/database.sprint3'
+import type { Database, Tables } from '../../types/database.sprint4'
 import { duties, read, type Assignment, type Email } from '../work/data'
 
 export type Transition = Database['public']['Functions']['transition_email']['Args']

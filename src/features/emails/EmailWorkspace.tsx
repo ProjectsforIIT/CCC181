@@ -5,10 +5,12 @@ import type { WorkSupabaseClient } from '../../lib/supabase'
 import { Breadcrumbs, WorkHeading, WorkStatus, field, panel, useWorkMutation } from '../work/components'
 import { deadlineLabel, duties, emailTitle, isWorkId, pageSize, read, useCursor, useWorkRead, type Assignment, type Duty, type Email } from '../work/data'
 
+import { ArchiveControl } from '../work/CompletedWork'
+import { Attachments } from './Attachments'
 import { WorkflowHistory, WorkflowPanel } from './WorkflowPanel'
 import { canChangeDuty, workflowLabel, workflowNext } from './workflow'
 
-type Scope = { client: WorkSupabaseClient; strategist: boolean; userId: string }
+type Scope = { client: WorkSupabaseClient; strategist: boolean; userId: string; token: string }
 type Refresh = (clear?: boolean) => void
 
 export function EmailRoute(props: Scope) {
@@ -17,7 +19,7 @@ export function EmailRoute(props: Scope) {
   return <EmailWorkspace key={id} id={id} {...props} />
 }
 
-function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string }) {
+function EmailWorkspace({ client, id, strategist, userId, token }: Scope & { id: string }) {
   const load = useCallback(async (signal: AbortSignal) => {
     const email = await read(client.from('emails').select('*').eq('id', id).abortSignal(signal).maybeSingle())
     if (!email || signal.aborted) return null
@@ -38,18 +40,23 @@ function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string
   if (result.status !== 'ready') return <WorkStatus status={result.status} reload={reload} />
   if (!result.data) return <WorkStatus status="denied" reload={reload} />
   const { email, parent, manage, next, assignments } = result.data
-  const editable = manage && email.stage === 'brief' && email.status === 'draft'
-  const editAssignments = manage && duties.some(([duty]) => canChangeDuty(email, duty))
+  if (email.archived_at && !manage) return <WorkStatus status="denied" />
+  const editable = !email.archived_at && manage && email.stage === 'brief' && email.status === 'draft'
+  const editAssignments = !email.archived_at && manage && duties.some(([duty]) => canChangeDuty(email, duty))
 
   return <>
     <WorkHeading title={emailTitle(email)}>
       <Breadcrumbs items={[
-        { label: manage ? 'Brands' : 'Dashboard', to: manage ? '/brands' : '/dashboard' },
+        { label: email.archived_at ? 'Archive' : manage ? 'Brands' : 'Dashboard',
+          to: email.archived_at ? '/archive' : manage ? '/brands' : '/dashboard' },
         { label: parent.brand_name, to: manage ? `/brands/${parent.brand_id}` : undefined },
         { label: parent.flow_name, to: manage ? `/flows/${parent.flow_id}` : undefined },
       ]} />
-      <p className="text-sm font-medium text-muted">{workflowLabel(email.stage)} · {workflowLabel(email.status)}</p>
+      <p className="text-sm font-medium text-muted">{workflowLabel(email.stage)} · {workflowLabel(email.status)}{email.archived_at ? ' · Archived' : ''}</p>
     </WorkHeading>
+    {manage && email.status === 'deployed' && <div className="mb-4">
+      <ArchiveControl client={client} email={email} reload={reload} />
+    </div>}
     <div className="grid items-start gap-4 md:grid-cols-[3fr_2fr]">
       {editable ? <DraftForm client={client} email={email} reload={reload} /> : <section className={panel}>
         <h2 className="text-lg font-semibold">Brief</h2>
@@ -66,8 +73,12 @@ function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string
         </section>}
     </div>
     <div className="mt-4 grid items-start gap-4 md:grid-cols-[3fr_2fr]">
-      <WorkflowPanel client={client} email={email} userId={userId} next={next} managedAssignments={manage ? assignments : undefined} reload={reload} />
+      {!email.archived_at && <WorkflowPanel client={client} email={email} userId={userId} next={next} managedAssignments={manage ? assignments : undefined} reload={reload} />}
       <WorkflowHistory client={client} email={email} userId={userId} />
+    </div>
+    <div className="mt-4">
+      <Attachments key={token} client={client} emailId={id} userId={userId} token={token}
+        canUpload={!email.archived_at && email.status !== 'deployed'} recheckAccess={reload} />
     </div>
   </>
 }
