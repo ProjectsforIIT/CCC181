@@ -592,6 +592,7 @@ test.describe('Sprint 2 workspaces', () => {
     const work = await mockWork(page, user.id, () => auth.roles)
     work.conflictNextDraft = true
     await login(page)
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
     await page.goto(`/emails/${ids.email}`)
     await page.getByLabel('Title (optional)').fill('My proposed title')
     await page.getByRole('button', { name: 'Save draft' }).click()
