@@ -80,7 +80,13 @@
 
 ## Sprint 4 backend
 
-- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, frontend integration, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent frontend integration and hosted release gates remain pending. Isolated real Storage and Edge Runtime verification passed as recorded below. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+### Sprint 4 Storage and Edge Runtime verification
+
+- Reviewed backend PR #36 at main `92a0ebb`. Its three main CI jobs passed. A separate, loopback-only Supabase CLI 3.5.0 stack on a standard GitHub-hosted runner replayed the canonical migrations, exercised real Auth, PostgreSQL, PostgREST, Storage and Edge Runtime, and removed the temporary stack. The run logged 44 passing assertions using synthetic users and files. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47672139819) · [Live verification run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533) · [Sanitized evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673182533/artifacts/15997193468)
+- Assignee and managing Strategist uploads, byte-for-byte authenticated download, spoofed PDF, mismatched extension, oversize rejection, same-token revocation and reassignment, archive visibility and restore, retention of finalized files, and protected abandoned-object cleanup passed. Direct Storage read, signing, arbitrary upload and overwrite were denied. Direct deletion had no effect. The invalid uploads left no attachment records.
+- Codex Cloud could not start the stack. Its Docker daemon received HTTP 403 from Public ECR and Docker Hub. GHCR downloads reached layer registration but exhausted Docker storage. The runner supplied the live verification without hosted credentials. Hosted release acceptance, cleanup scheduling and remaining frontend integration stay open.
+
 ## Sprint 4 feature completion review
 
 - The dashboard now applies stage and status filters on the current scoped email query and resets its cursor on filter changes. It shows exact visible, in-progress, awaiting-review and on-hold counts using authenticated PostgREST HEAD requests with the same scope. Existing live workflow handoffs and deadlines remain visible, and scope rechecks refresh both rows and counts. Email details and paginated history use the existing Sprint 3 contract. [Dashboard](../src/features/work/Records.tsx) · [Workflow contract](SPRINT_3_BACKEND_CONTRACT.md)
@@ -93,7 +99,7 @@
 | US-03, US-13, US-17 | Scoped dashboard, stage, next action, deadlines and combined filters verified in isolated local Auth/PostgREST and browser checks. |
 | US-04–07 | Existing Sprint 2 development acceptance covers managed records, drafts and scoped assignments. |
 | US-08–12, US-14–15, US-19 | Existing Sprint 3 development acceptance covers production workflow, handoff and immutable history. Dual-role Check, alternative copy review and recovery for disabled contributors with recorded evidence remain deferred. |
-| US-16 | D09 attachment policy approved. Backend implemented, with isolated API and handler evidence. Full Storage/Edge Runtime and frontend integration remain pending. |
+| US-16 | D09 attachment policy approved. Backend implemented, with isolated API and handler evidence. Isolated real Storage and Edge Runtime checks passed. Frontend integration remains pending. |
 | US-18 | D02 approved. Scoped flow and email search backend implemented and tested. Search UI integration remains pending. |
 | US-20 | D01/D03 approved. Archive/restore backend and scope tested. Archive UI integration remains pending. |
 
