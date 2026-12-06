@@ -6,9 +6,9 @@ The 7 December 2026 review targets frozen main `aae8a39457c19bf6e609d7f18b6d760d
 
 | Decision | Verdict |
 |---|---|
-| Internal validation | **CHANGES REQUIRED.** T11 remains open. Exact-main CI and retained evidence cover each story in layers. The isolated application, identity and workflow checks passed. Remaining gates include uncovered security variants, recovery, redeploy retention, independent review and UAT. |
+| Internal validation | **APPROVED** for the isolated T11 scope at `dbcbb34`. Final main CI, retained application evidence, focused cross-tab verification and representative logical recovery passed. |
 | Client demonstration | Role-based script prepared. No stakeholder session or demonstration was conducted. |
-| Production readiness | Held. Complete integrated acceptance, stakeholder UAT, hosted release gates and verified backup/restore before release. |
+| Production readiness | Held. Stakeholder UAT, hosted release gates and operational recovery acceptance remain pending. |
 
 ## Executed checks and evidence
 
@@ -81,7 +81,7 @@ PR [#40](https://github.com/ProjectsforIIT/CCC181/pull/40) merged at `120ae62` a
 |---|---|
 | Multi-role negative access | Retained SQL/PostgREST asserts Strategist/Copywriter self-review denial and Strategist/Builder fail-closed behavior, duties separation, wrong-role requests, and same-token scope changes. The follow-up passed with a real browser account with two duties denied access to Administration while retaining its own email access. |
 | Input and rendering | The follow-up verified literal bracketed markup in brand, flow, email title, and brief. The retained suites cover unsafe design URLs and disallowed attachment types and sizes. Chromium coverage is bounded to those fields and the exercised routes. |
-| Browser cache | Same-tab sign-out, account switch, Back/Forward and reload cover the selected Chromium path. Two attempts to establish the existing worker session in a second tab failed before the switch. That leaves shared-tab cache isolation unverified, with no unauthorized disclosure observed. Offline cache and other engines remain unmeasured. [First diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678875438) · [Second diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47679132301) |
+| Browser cache | Same-tab sign-out, account switch, Back/Forward and reload cover the selected Chromium path. Two attempts to establish the existing worker session in a second tab failed before the switch. The focused run below subsequently passed shared-tab isolation. No unauthorized disclosure was observed in the earlier diagnostics. Offline cache and other engines remain unmeasured. [First diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678875438) · [Second diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47679132301) |
 | Attachment persistence | The follow-up replaced the frontend process on the same loopback origin with the backend running, then downloaded the pre-existing object and matched the bytes. This exercises local application process replacement. The existing production build requires a hosted Supabase origin and the production client rejects loopback. The disposable run exercises Vite process replacement. Hosted artifact deployment remains a separate release gate. |
 | Keyboard | The follow-up passed Tab, Enter and focus on the main landmark against real Auth. The merged mocked regression covers the skip link and subsequent keyboard access. Screen-reader and stakeholder accessibility checks remain pending. |
 
@@ -91,4 +91,19 @@ Use two separately named disposable Supabase CLI 3.5.0 stacks on a GitHub-hosted
 
 Export PostgreSQL with matching major-version `pg_dump` and capture object bytes separately. Use an ephemeral encryption key held in runner memory or a runner-only file and protect the archives before retention. Bootstrap the fresh target with the same canonical migrations and restore via the supported PostgreSQL/Supabase path. Restore object bytes using a test-only privileged import. Verify the restored metadata, byte hash, an authorized read and an unrelated user denial before timing recovery completion. Retain sanitized counts, checksums and timing, then destroy both disposable stacks and ephemeral materials.
 
-This procedure is prepared. Execution and measured recovery remain pending. Hosted operational acceptance separately requires approved RPO/RTO, retention, ownership, backup custody and a hosted recovery exercise.
+The representative drill was executed as recorded below. Hosted operational acceptance separately requires approved RPO/RTO, retention, ownership, backup custody and a hosted recovery exercise.
+
+## T11 recovery and cross-tab execution
+
+PR [#42](https://github.com/ProjectsforIIT/CCC181/pull/42) merged at `dbcbb34`. All three [final main CI jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47680266092) passed. [PR #43](https://github.com/ProjectsforIIT/CCC181/pull/43) contains the focused follow-up.
+
+The synthetic logical drill exports the selected Auth and application tables in dependency order, independently encrypts the database archive and attachment bytes in memory, and removes the source stack before starting the restore target. It verifies the replayed migration history, table counts, password-based sign-in, workflow history, an authorized record and file read, an unrelated identity's denials, and the attachment SHA-256. Its timing covers backup and fresh-target startup through verification. The drill scope excludes hosted recovery, operational RPO/RTO commitments, and full-platform backup coverage.
+
+| Check | Result at test commit `650a077` |
+|---|---|
+| Real Chromium cross-tab | **Passed.** A fresh context established the worker session in the first and second tabs. Both displayed the assigned email. Signing out in the first tab cleared protected content in the second tab. Signing in as the unrelated employee propagated to the second tab, where reopening the old record showed denial. The focused fixture did not reproduce the prior composite-harness failures. The exact earlier failure mechanism remains unproven and no application defect was confirmed. |
+| Logical backup and restore | **Passed.** Encrypted backup took **1.822 s**. Source removal, fresh target startup, restore and verification took **18.670 s** together. Restored fixture counts across 11 selected tables, Auth by password, workflow history, assigned access and unrelated denial all passed. Restored PDF SHA-256 matched `3c00f04bac265e8b4f07869076b7aba439bf405b25632c81d8fea0ad0b6ad98a`. Cleanup verified removal of both stacks' labeled containers, volumes and networks. |
+
+[GitHub-hosted drill](https://github.com/ProjectsforIIT/CCC181/actions/runs/47680646548) · [Sanitized evidence artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47680646548/artifacts/16000509312)
+
+Stakeholder UAT remains pending. The demonstration script is prepared for synthetic use. Hosted recovery and production release acceptance remain separate.
