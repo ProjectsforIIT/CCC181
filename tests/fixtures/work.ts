@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import type { Tables } from '../../src/types/database.sprint2'
+import type { Tables } from '../../src/types/database.sprint3'
 
 const origin = 'http://127.0.0.1:54321'
 const timestamp = '2026-01-01T00:00:00Z'
@@ -12,7 +12,7 @@ export const staff = Array.from({ length: 23 }, (_, index) => ({
   display_name: ['Alex Rivera', 'Jamie Cruz'][index] ?? `Staff ${index + 1}`,
 }))
 
-export async function mockSprint2(page: Page, userId: string, roles: () => string[]) {
+export async function mockWork(page: Page, userId: string, roles: () => string[]) {
   const brands: Tables<'brands'>[] = [
     { ...versioned, id: ids.brand, name: 'Harbor Studio', strategist_id: userId, description: null },
     { ...versioned, id: ids.otherBrand, name: 'Mountain Studio', strategist_id: id(9), description: null },
@@ -27,8 +27,33 @@ export async function mockSprint2(page: Page, userId: string, roles: () => strin
     { ...draft, id: ids.otherEmail, title: 'Private email', flow_id: ids.otherFlow },
   ]
   const assignments: Tables<'email_assignments'>[] = []
+  const events: Tables<'email_workflow_events'>[] = []
+  const outcomes: Record<string, [string, string]> = {
+    start_copy: ['copywriting', 'in_progress'], submit_copy: ['copy_approval', 'awaiting_review'],
+    request_copy_revision: ['copywriting', 'revision_requested'], approve_copy: ['design', 'in_progress'],
+    submit_design: ['design_approval', 'awaiting_review'], request_design_revision: ['design', 'revision_requested'],
+    approve_design: ['client_approval', 'pending'], record_client_pending: ['client_approval', 'on_hold'],
+    record_client_revision: ['design', 'revision_requested'], record_client_approval: ['build', 'in_progress'],
+    complete_build: ['check', 'awaiting_review'], fail_check: ['build', 'revision_requested'],
+    pass_check: ['deployment', 'pending'], record_deployment_pending: ['deployment', 'pending'],
+    record_deployed: ['deployment', 'deployed'],
+  }
   const state = {
-    brands, flows, emails, assignments,
+    brands, flows, emails, assignments, events,
+    workflowResponse: undefined as 'uncertain' | 'conflict' | 'denied' | undefined,
+    nextOverride: new Map<string, string | null>(),
+    record(email: Tables<'emails'>, action: string, actor: string, evidence?: string, version?: number, confirmed = false,
+      requestId: string = crypto.randomUUID()) {
+      const [stage, status] = outcomes[action]
+      const event = {
+        email_id: email.id, action, actor_id: actor, expected_version: email.version, version: email.version + 1,
+        request_id: requestId, from_stage: email.stage, from_status: email.status, stage, status,
+        evidence: evidence ?? null, evidence_version: version ?? null, occurred_at: timestamp, confirmed, next_user_id: null,
+      }
+      Object.assign(email, { stage, status, version: event.version })
+      events.push(event)
+      return event
+    },
     calls: [] as { name: string; body: Record<string, unknown> }[],
     reads: [] as { name: string; query: URLSearchParams }[],
     failNextRead: false,
@@ -57,7 +82,7 @@ export async function mockSprint2(page: Page, userId: string, roles: () => strin
 
     if (request.method() === 'GET') {
       state.reads.push({ name, query: searchParams })
-      if (state.failNextRead) {
+      if (state.failNextRead && name === 'brands') {
         state.failNextRead = false
         return route.fulfill({ status: 400, json: { code: 'PGRST100' } })
       }
@@ -66,6 +91,7 @@ export async function mockSprint2(page: Page, userId: string, roles: () => strin
         brands: brands.filter(row => ownsBrand(row.id)),
         email_flows: flows.filter(row => ownsBrand(row.brand_id)),
         emails: emails.filter(row => ownsFlow(row.flow_id) || assigned(row.id)),
+        email_workflow_events: events.filter(row => ownsEmail(row.email_id) || assigned(row.email_id)),
         email_assignments: assignments.filter(row => ownsEmail(row.email_id) || row.user_id === userId),
       }
       const rows = tables[name as keyof typeof tables]
@@ -77,8 +103,12 @@ export async function mockSprint2(page: Page, userId: string, roles: () => strin
             ? assignments.some(assignment => 'id' in row && assignment.email_id === row.id && assignment.user_id === argument)
             : row[key as keyof typeof row] === argument
         }
+        if (operator === 'lte') return 'version' in row && row.version <= Number(argument)
+        if (operator === 'in') return 'version' in row && argument.slice(1, -1).split(',').includes(String(row.version))
         return operator !== 'gt' || ('id' in row && row.id > argument)
       }))
+      if (filters.order === 'version.desc') filtered.sort((a, b) =>
+        Number('version' in b ? b.version : 0) - Number('version' in a ? a.version : 0))
       const limit = Number(filters.limit ?? filtered.length)
       return route.fulfill({ json: filtered.slice(0, limit) })
     }
@@ -86,6 +116,44 @@ export async function mockSprint2(page: Page, userId: string, roles: () => strin
     const body = request.postDataJSON() as Record<string, string>
     const denied = () => route.fulfill({ status: 403, json: { code: '42501' } })
     const conflict = () => route.fulfill({ status: 409, json: { code: 'PT409' } })
+    if (name === 'email_workflow_next') {
+      const email = emails.find(row => row.id === body.p_email)
+      if (!email || !(ownsEmail(email.id) || assigned(email.id))) return route.fulfill({ json: [] })
+      const flow = flows.find(row => row.id === email.flow_id)!
+      const brand = brands.find(row => row.id === flow.brand_id)!
+      const duty: Record<string, string> = { copywriting: 'copywriter', design: 'designer', design_approval: 'design_approver', build: 'builder', deployment: 'builder' }
+      const next = state.nextOverride.has(email.id) ? state.nextOverride.get(email.id) : email.status === 'deployed'
+        ? null : duty[email.stage] ? assignments.find(row => row.email_id === email.id && row.duty === duty[email.stage])?.user_id ?? null
+          : brand.strategist_id
+      return route.fulfill({ json: [{ next_user_id: next }] })
+    }
+    if (name === 'email_history') {
+      if (!(ownsEmail(body.p_email) || assigned(body.p_email))) return route.fulfill({ json: [] })
+      const rows = events.filter(event => event.email_id === body.p_email &&
+        (!body.p_before || event.version < Number(body.p_before))).reverse()
+      return route.fulfill({ json: rows.slice(0, Number(body.p_limit)) })
+    }
+    if (name === 'transition_email') {
+      state.calls.push({ name, body })
+      const email = emails.find(row => row.id === body.p_email)
+      if (!email || !(ownsEmail(email.id) || assigned(email.id)) || state.workflowResponse === 'denied') return denied()
+      if (state.workflowResponse === 'conflict') {
+        state.workflowResponse = undefined
+        email.version++
+        return conflict()
+      }
+      const existing = events.find(row => row.request_id === body.p_request_id)
+      if (existing) return route.fulfill({ json: existing })
+      if (email.version !== Number(body.p_expected_version)) return conflict()
+      const event = state.record(email, body.p_action, userId, body.p_evidence,
+        body.p_evidence_version === undefined ? undefined : Number(body.p_evidence_version),
+        Boolean(body.p_confirmed), body.p_request_id)
+      if (state.workflowResponse === 'uncertain') {
+        state.workflowResponse = undefined
+        return route.abort('failed')
+      }
+      return route.fulfill({ json: event })
+    }
     if (name === 'email_parent_context') {
       if (!ownsEmail(body.p_email) && !assigned(body.p_email)) return route.fulfill({ json: [] })
       const email = emails.find(row => row.id === body.p_email)!

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ids, mockSprint2, staff } from './fixtures/sprint2'
+import { ids, mockWork, staff } from './fixtures/work'
 
 const authOrigin = 'http://127.0.0.1:54321'
 const email = 'member@example.test'
@@ -511,7 +511,7 @@ test.describe('Sprint 2 workspaces', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     const auth = await mockSupabase(page)
     auth.roles = ['strategist']
-    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const work = await mockWork(page, user.id, () => auth.roles)
     await login(page)
     await expect(page.getByRole('link', { name: 'Harbor Studio' })).toBeVisible()
     await expect(page.getByText('Mountain Studio')).toHaveCount(0)
@@ -559,7 +559,7 @@ test.describe('Sprint 2 workspaces', () => {
   test('assigns and replaces future duties with shared versions and Designer separation', async ({ page }) => {
     const auth = await mockSupabase(page)
     auth.roles = ['strategist']
-    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const work = await mockWork(page, user.id, () => auth.roles)
     await login(page)
     await page.goto(`/emails/${ids.email}`)
     await page.getByRole('combobox', { name: 'Duty', exact: true }).selectOption('designer')
@@ -589,7 +589,7 @@ test.describe('Sprint 2 workspaces', () => {
   test('refetches on version conflict and requires a deliberate edit before retrying', async ({ page }) => {
     const auth = await mockSupabase(page)
     auth.roles = ['strategist']
-    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const work = await mockWork(page, user.id, () => auth.roles)
     work.conflictNextDraft = true
     await login(page)
     await page.goto(`/emails/${ids.email}`)
@@ -610,7 +610,7 @@ test.describe('Sprint 2 workspaces', () => {
 
   test('assigned employee sees only their duties and loses stale work after reassignment', async ({ page }) => {
     const auth = await mockSupabase(page)
-    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const work = await mockWork(page, user.id, () => auth.roles)
     work.assign(ids.otherEmail, 'copywriter', user.id)
     work.assign(ids.otherEmail, 'designer', staff[0].id)
     work.assign(ids.otherEmail, 'builder', user.id)
@@ -646,7 +646,7 @@ test.describe('Sprint 2 workspaces', () => {
 
   test('Admin status grants no implicit work access', async ({ page }) => {
     const auth = await mockSupabase(page, { admin: true })
-    await mockSprint2(page, user.id, () => auth.roles)
+    await mockWork(page, user.id, () => auth.roles)
     await login(page)
     await expect(page.getByRole('link', { name: 'Accounts', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Brands' })).toHaveCount(0)
@@ -660,7 +660,7 @@ test.describe('Sprint 2 workspaces', () => {
   test('Strategist cannot browse another brand and can recover from a list error and page its own brands', async ({ page }) => {
     const auth = await mockSupabase(page)
     auth.roles = ['strategist']
-    const work = await mockSprint2(page, user.id, () => auth.roles)
+    const work = await mockWork(page, user.id, () => auth.roles)
     const seed = work.brands[0]
     for (let index = 10; index < 30; index++) work.brands.push({
       ...seed,
@@ -683,5 +683,204 @@ test.describe('Sprint 2 workspaces', () => {
       await page.goto(url)
       await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
     }
+  })
+})
+
+test.describe('Sprint 3 workflow', () => {
+  async function confirm(page: Page, action: string, evidence?: string) {
+    await page.getByRole('button', { name: action, exact: true }).click()
+    if (evidence !== undefined) {
+      await page.getByRole('region', { name: 'Workflow' }).getByRole('textbox').fill(evidence)
+    }
+    await page.getByRole('button', { name: `Confirm: ${action}`, exact: true }).click()
+  }
+
+  async function refresh(page: Page) {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  }
+
+  test('managing Strategist starts copy, reviews the latest copy, handles client revision, and records Check', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[0]
+    email.brief = 'Use the synthetic brand voice.'
+    email.deadline_at = '2026-12-09T02:00:00Z'
+    for (const [index, duty] of ['copywriter', 'designer', 'design_approver', 'builder'].entries()) {
+      work.assign(email.id, duty, staff[index].id)
+    }
+    await login(page)
+    const queue = page.getByRole('heading', { name: 'Work queue' }).locator('..')
+    await expect(queue.getByText('Your turn')).toBeVisible()
+    await expect(queue.locator('time')).toHaveAttribute('datetime', email.deadline_at)
+    await queue.getByRole('link', { name: 'Welcome email' }).click()
+    const workflow = page.getByRole('region', { name: 'Workflow' })
+    await confirm(page, 'Start copywriting')
+    await expect(workflow.getByText('Waiting for Copywriter.')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Duty', exact: true }).getByRole('option', { name: 'Copywriter' })).toHaveCount(0)
+    work.record(email, 'submit_copy', staff[0].id, 'First draft')
+    await refresh(page)
+    await expect(workflow.getByText('First draft', { exact: true })).toBeVisible()
+    await confirm(page, 'Request copy revision', 'Shorten the subject line.')
+    await expect(workflow.getByText('Waiting for Copywriter.')).toBeVisible()
+    work.record(email, 'submit_copy', staff[0].id, 'Revised copy')
+    await refresh(page)
+    await expect(workflow.getByText('Revised copy', { exact: true })).toBeVisible()
+    const copyVersion = email.version
+    await confirm(page, 'Approve copy')
+    await expect(workflow.getByText('Waiting for Designer.')).toBeVisible()
+
+    work.record(email, 'submit_design', staff[1].id, 'https://design.example.test/first')
+    work.record(email, 'approve_design', staff[2].id)
+    await refresh(page)
+    await confirm(page, 'Record client pending', 'Awaiting client response.')
+    await expect(page.getByText('Client approval · On hold')).toBeVisible()
+    await confirm(page, 'Record client revision', 'Change the lead design.')
+    await expect(workflow.getByText('Change the lead design.', { exact: true })).toBeVisible()
+    await expect(workflow.getByRole('button', { name: 'Record client approval', exact: true })).toHaveCount(0)
+    work.record(email, 'submit_design', staff[1].id, 'https://design.example.test/revised')
+    const currentDesign = email.version
+    work.record(email, 'approve_design', staff[2].id)
+    await refresh(page)
+    await expect(workflow.getByRole('link', { name: 'https://design.example.test/revised' })).toBeVisible()
+    await confirm(page, 'Record client approval')
+    await expect(workflow.getByText('Waiting for Builder.')).toBeVisible()
+    work.record(email, 'complete_build', staff[3].id, 'Build ready.')
+    await refresh(page)
+    await confirm(page, 'Request build corrections', 'Correct the tracking code.')
+    await expect(page.getByText('Build · Revision requested')).toBeVisible()
+    work.record(email, 'complete_build', staff[3].id, 'Corrected build.')
+    await refresh(page)
+    await page.getByRole('button', { name: 'Pass Check', exact: true }).click()
+    await page.getByLabel('I confirm the build passed Check.').check()
+    await page.getByRole('button', { name: 'Confirm: Pass Check', exact: true }).click()
+    await expect(page.getByText('Deployment · Pending')).toBeVisible()
+    expect(work.calls.find(call => call.body.p_action === 'approve_copy')?.body.p_evidence_version).toBe(copyVersion)
+    expect(work.calls.find(call => call.body.p_action === 'record_client_approval')?.body.p_evidence_version).toBe(currentDesign)
+    expect(work.calls.find(call => call.body.p_action === 'pass_check')?.body.p_confirmed).toBe(true)
+    const history = page.getByRole('region', { name: 'Activity history' })
+    await expect(history.getByText('Correct the tracking code.', { exact: true })).toBeVisible()
+    await history.getByRole('button', { name: 'Older activity' }).click()
+    await expect(history.getByText('First draft', { exact: true })).toBeVisible()
+  })
+
+  test('assigned staff submit copy and revised design, with validated HTTPS evidence and scope', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[1]
+    work.assign(email.id, 'copywriter', user.id)
+    work.assign(email.id, 'designer', user.id)
+    work.assign(email.id, 'design_approver', staff[1].id)
+    work.record(email, 'start_copy', staff[0].id)
+    await login(page)
+    await expect(page.getByText('Your turn')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Welcome email' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await confirm(page, 'Submit copy', 'Synthetic copy')
+    await expect(page.getByText('Waiting for Managing Strategist.')).toBeVisible()
+    work.record(email, 'approve_copy', staff[0].id)
+    await refresh(page)
+    await confirm(page, 'Submit design', 'http://design.example.test/private')
+    await expect(page.getByRole('alert')).toContainText('HTTPS design URL')
+    expect(work.calls.some(call => call.body.p_action === 'submit_design')).toBe(false)
+    await page.getByRole('region', { name: 'Workflow' }).getByRole('textbox').fill('https://design.example.test/private')
+    await page.getByRole('button', { name: 'Confirm: Submit design' }).click()
+    await expect(page.getByText('Waiting for Design Approver.')).toBeVisible()
+    work.record(email, 'request_design_revision', staff[1].id, 'Move the heading.')
+    await refresh(page)
+    const workflow = page.getByRole('region', { name: 'Workflow' })
+    await expect(workflow.getByText('Move the heading.')).toBeVisible()
+    await confirm(page, 'Submit design', 'https://design.example.test/revised')
+    await expect(workflow.getByRole('link', { name: 'https://design.example.test/revised' })).toBeVisible()
+    expect(work.calls.filter(call => call.body.p_action === 'submit_design')).toHaveLength(2)
+  })
+
+  test('design approver can request revision and approve a new submission with its version', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[1]
+    work.assign(email.id, 'design_approver', user.id)
+    const first = work.record(email, 'submit_design', staff[0].id, 'https://design.example.test/first')
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await confirm(page, 'Request design revision', 'Adjust spacing.')
+    await expect(page.getByText('Design · Revision requested')).toBeVisible()
+    const next = work.record(email, 'submit_design', staff[0].id, 'https://design.example.test/second')
+    await refresh(page)
+    await confirm(page, 'Approve design')
+    await expect(page.getByText('Client approval · Pending')).toBeVisible()
+    expect(work.calls.filter(call => call.name === 'transition_email').map(call => call.body.p_evidence_version))
+      .toEqual([first.version, next.version])
+  })
+
+  test('Builder records completion and pending deployment, then confirms external deployment', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[1]
+    work.assign(email.id, 'builder', user.id)
+    work.record(email, 'record_client_approval', staff[0].id)
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await confirm(page, 'Record build complete', 'Build complete in demonstration.')
+    await expect(page.getByText('Waiting for Managing Strategist.')).toBeVisible()
+    work.record(email, 'pass_check', staff[0].id)
+    await refresh(page)
+    await confirm(page, 'Record deployment pending', 'Waiting for scheduled window.')
+    await expect(page.getByText('Workflow action recorded.')).toBeVisible()
+    await page.getByRole('button', { name: 'Record deployment', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm: Record deployment' }).click()
+    expect(work.calls.some(call => call.body.p_action === 'record_deployed')).toBe(false)
+    await page.getByLabel('I confirm the email was deployed externally.').check()
+    await page.getByRole('button', { name: 'Confirm: Record deployment' }).click()
+    await expect(page.getByText('Deployment recorded.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Record deployment', exact: true })).toHaveCount(0)
+    expect(work.calls.find(call => call.body.p_action === 'record_deployed')?.body.p_confirmed).toBe(true)
+  })
+
+  test('an uncertain result retries identical input; stale versions and lost scope stop actions', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[1]
+    work.assign(email.id, 'copywriter', user.id)
+    work.record(email, 'start_copy', staff[0].id)
+    work.workflowResponse = 'conflict'
+    await login(page)
+    await page.getByRole('link', { name: 'Private email' }).click()
+    await confirm(page, 'Submit copy', 'Stale copy')
+    await expect(page.getByRole('alert')).toContainText('Review the latest state')
+    work.workflowResponse = 'uncertain'
+    await confirm(page, 'Submit copy', 'Reconciled copy')
+    await expect(page.getByRole('alert')).toContainText('Retry the same request')
+    await page.getByRole('button', { name: 'Retry same request' }).click()
+    await expect(page.getByText('Workflow action recorded.')).toBeVisible()
+    const writes = work.calls.filter(call => call.name === 'transition_email')
+    expect(writes).toHaveLength(3)
+    expect(writes[1].body).toEqual(writes[2].body)
+    expect(writes[0].body.p_request_id).not.toBe(writes[1].body.p_request_id)
+    expect(work.events.filter(event => event.action === 'submit_copy')).toHaveLength(1)
+    work.record(email, 'request_copy_revision', staff[0].id, 'Try again.')
+    await refresh(page)
+    await page.getByRole('button', { name: 'Submit copy', exact: true }).click()
+    await page.getByLabel('Copy text').fill('Unsent revision')
+    work.assign(email.id, 'copywriter', staff[1].id)
+    await page.getByRole('button', { name: 'Confirm: Submit copy' }).click()
+    await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
+    await expect(page.getByText('Reconciled copy', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Submit copy', exact: true })).toHaveCount(0)
+  })
+
+  test('self-authored copy has no review actions for a managing Strategist', async ({ page }) => {
+    const auth = await mockSupabase(page)
+    auth.roles = ['strategist']
+    const work = await mockWork(page, user.id, () => auth.roles)
+    const email = work.emails[0]
+    work.assign(email.id, 'copywriter', user.id)
+    work.record(email, 'submit_copy', user.id, 'Self-authored synthetic copy')
+    await login(page)
+    await expect(page.getByText('Waiting for eligible review or current evidence')).toBeVisible()
+    await page.getByRole('link', { name: 'Welcome email' }).click()
+    await expect(page.getByText('Self-authored synthetic copy', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Approve copy', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Request copy revision', exact: true })).toHaveCount(0)
   })
 })

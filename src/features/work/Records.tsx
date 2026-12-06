@@ -1,6 +1,9 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '../../components/ui/button'
+import {
+  actionDetails, evidenceAction, latestEvidence, permittedActions, responsibleRole, reviewStage, workflowLabel, workflowNext,
+} from '../emails/workflow'
 import type { WorkSupabaseClient } from '../../lib/supabase'
 import { Breadcrumbs, WorkHeading, WorkList, WorkStatus, field, panel, useWorkMutation, workLink } from './components'
 import { deadlineLabel, emailTitle, isWorkId, pageSize, read, useCursor, useWorkRead, type Brand, type Flow } from './data'
@@ -180,29 +183,46 @@ function FlowDetail({ client, id }: { client: WorkSupabaseClient; id: string }) 
   </>
 }
 
-export function EmailList({ client, flow, assignee }: { client: WorkSupabaseClient; flow?: string; assignee?: string }) {
+export function EmailList({ client, flow, viewer, strategist }: {
+  client: WorkSupabaseClient; flow?: string; viewer?: string; strategist?: boolean
+}) {
   const cursor = useCursor()
   const { after } = cursor
-  const load = useCallback((signal: AbortSignal) => {
-    const query = assignee
-      ? client.from('emails').select('*,email_assignments!inner(user_id)').eq('email_assignments.user_id', assignee)
+  const load = useCallback(async (signal: AbortSignal) => {
+    const query = viewer && !strategist
+      ? client.from('emails').select('*,email_assignments!inner(user_id)').eq('email_assignments.user_id', viewer)
       : client.from('emails').select('*')
     const scoped = flow ? query.eq('flow_id', flow) : query
     if (after) scoped.gt('id', after)
-    return read(scoped.order('id').limit(pageSize).abortSignal(signal))
-  }, [after, assignee, client, flow])
+    const emails = await read(scoped.order('id').limit(pageSize).abortSignal(signal)) ?? []
+    return Promise.all(emails.map(async email => {
+      if (!viewer) return { email, id: email.id }
+      const next = await workflowNext(client, email.id, signal)
+      const submission = next === viewer && reviewStage(email.stage)
+        ? await latestEvidence(client, email.id, evidenceAction(email.stage), email.version, signal) : null
+      const allowed = permittedActions(email, next ?? null, viewer, submission)
+      return { email, id: email.id, next, actions: allowed.map(action => actionDetails(action).label) }
+    }))
+  }, [after, client, flow, strategist, viewer])
   const { result, reload } = useWorkRead(load)
   return <section className={panel}>
-    <h2 className="text-lg font-semibold">{assignee ? 'Assigned work' : 'Emails'}</h2>
+    <h2 className="text-lg font-semibold">{strategist ? 'Work queue' : viewer ? 'Assigned work' : 'Emails'}</h2>
     {result.status === 'ready'
-      ? <WorkList rows={result.data ?? []} cursor={cursor} empty={assignee ? 'No assigned emails on this page.' : 'No emails on this page.'}>
-        {email => <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <Link className={workLink} to={`/emails/${email.id}`}>{emailTitle(email)}</Link>
-          <span className="text-sm text-muted">
-            <span className="capitalize">{email.status}</span>
-            {email.deadline_at && <> · Due <time dateTime={email.deadline_at}>{deadlineLabel(email.deadline_at)}</time></>}
-          </span>
-        </div>}
+      ? <WorkList rows={result.data} cursor={cursor} empty={strategist ? 'No visible emails on this page.' : viewer ? 'No assigned emails on this page.' : 'No emails on this page.'}>
+        {({ email, next, actions }) => (
+          <div className="space-y-1">
+            <Link className={workLink} to={`/emails/${email.id}`}>{emailTitle(email)}</Link>
+            <p className="text-sm text-muted">
+              {workflowLabel(email.stage)} · {workflowLabel(email.status)}
+              {email.deadline_at && <> · Due <time dateTime={email.deadline_at}>{deadlineLabel(email.deadline_at)}</time></>}
+            </p>
+            {viewer && email.status !== 'deployed' && <p className="text-sm text-muted">
+              {actions?.length ? <><strong className="text-accent">Your turn</strong> · {actions.join(' / ')}</>
+                : next === viewer ? 'Waiting for eligible review or current evidence'
+                : next ? `Waiting for ${responsibleRole(email.stage)}` : 'Waiting for an active assignee'}
+            </p>}
+          </div>
+        )}
       </WorkList>
       : <WorkStatus status={result.status} reload={reload} />}
   </section>

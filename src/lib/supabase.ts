@@ -1,6 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Database } from '../types/database.lifecycle'
-import type { Database as WorkDatabase } from '../types/database.sprint2'
+import type { Database as WorkDatabase } from '../types/database.sprint3'
 import { readSupabaseConfig } from './supabase-config'
 
 const config = readSupabaseConfig({

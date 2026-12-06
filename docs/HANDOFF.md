@@ -64,10 +64,11 @@
 - Lint, typecheck, production build, 8 unit tests, and 22 mocked Chromium tests passed. The 6 Sprint 2 cases cover record creation and edits, optional deadlines, staff pagination, Designer/Design Approver separation, audited-RPC inputs for reassignment, stale versions, cross-scope navigation, Admin isolation, and reassignment on an existing session. [Browser cases](../tests/auth.spec.ts)
 - Agent 3 owns independent integration review. Mocked frontend evidence supplements the isolated backend checks and remains separate from live scoped dashboard and hosted release acceptance.
 
-## Sprint 3 backend
+## Sprint 3 workflow
 
 - The stakeholder approved D04, D06, D07 and D08 for Sprint 3. The additive workflow migration implements versioned transitions, immutable evidence, live scope, handoffs and combined history. The managing Strategist performs Check. A distinct Builder is required pending a dual-role policy. [Frontend API contract](SPRINT_3_BACKEND_CONTRACT.md)
-- Frontend integration, independent review and hosted release acceptance remain separate.
+- The email workspace uses the reviewed contract for submissions, reviews, revisions, client outcomes, build and Check, and deployment recording. The dashboard shows the current stage, deadline and live handoff. History pages include immutable evidence and draft activity. The frontend rechecks scope after denial and reuses the exact request on an uncertain retry.
+- Local lint, typecheck, production build, 8 unit tests and 28 mocked Chromium tests passed. The browser suite includes 22 Sprint 1/2 regressions and six Sprint 3 scenarios. Independent backend integration, scoped release verification and hosted acceptance remain separate. The handoff still requires separate policies for dual-role Check, copy self-review alternatives and disabled assignees whose duties already contributed evidence. [Browser tests](../tests/auth.spec.ts)
 
 ## Historical Sprint 1 implementation and verification
 
