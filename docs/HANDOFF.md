@@ -124,7 +124,8 @@ Merged PRs [#36](https://github.com/ProjectsforIIT/CCC181/pull/36), [#37](https:
 ## Sprint 5 validation
 
 - Reviewed frozen main `aae8a39`. Its GitHub-hosted application, PostgreSQL and PostgREST CI jobs passed. The npm lockfile audit reported zero advisories. Prior 69-assertion identity, 112-assertion lifecycle, 44-assertion Storage and browser evidence remains linked in the Sprint 5 report.
-- T11 remains open. The report distinguishes live browser, disposable API and mocked evidence and tracks remaining mandatory checks, the role-based UAT script and hosted release gates. Stakeholder UAT is pending. [Sprint 5 test report](TEST_REPORT.md) · [Integration review](https://github.com/ProjectsforIIT/CCC181/pull/40)
+- The combined disposable Chromium run passed Admin MFA, invitation and activation, existing-session role and account changes, scoped dashboards, record creation, the approved workflow, Storage transfers, search, and archive/restore. [Combined run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47677406559)
+- T11 remains open for independent review and the outstanding evidence in the report. The report distinguishes live browser, disposable API and mocked evidence and tracks remaining mandatory checks, the role-based UAT script and hosted release gates. Stakeholder UAT is pending. [Sprint 5 test report](TEST_REPORT.md) · [Integration review](https://github.com/ProjectsforIIT/CCC181/pull/40)
 
 ## Historical Sprint 1 implementation and verification
 
