@@ -1,5 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Database } from '../types/database.lifecycle'
+import type { Database as WorkDatabase } from '../types/database.sprint2'
 import { readSupabaseConfig } from './supabase-config'
 
 const config = readSupabaseConfig({
@@ -14,6 +15,14 @@ export function createAppSupabase() {
 }
 
 export type AppSupabaseClient = NonNullable<ReturnType<typeof createAppSupabase>>
+
+// Bind scoped requests to the session that rendered the workspace.
+export function createWorkSupabase(token: string) {
+  if (!config) throw new Error('Supabase is unavailable')
+  return createClient<WorkDatabase>(config.url, config.publishableKey, { accessToken: async () => token })
+}
+
+export type WorkSupabaseClient = ReturnType<typeof createWorkSupabase>
 
 // Use the callback's bearer directly. The shared Auth client can switch accounts or refresh between SDK calls.
 export async function updateCallbackPassword(
