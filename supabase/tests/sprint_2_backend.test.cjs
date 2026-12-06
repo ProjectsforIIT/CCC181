@@ -348,8 +348,29 @@ test('Sprint 2 core records and duties through PostgREST', { timeout: 60000 }, a
     await run(other, 'request_copy_revision', { p_evidence_version: copy.version, p_evidence: 'Clarify' })
     const copy2 = await run(writer, 'submit_copy', { p_evidence: 'Revised copy' })
     await run(other, 'approve_copy', { p_evidence_version: copy2.version })
-    expect(await send(designer, body('submit_design', { p_evidence: 'http://example.test' })), 400, '22023')
-    const design = await run(designer, 'submit_design', { p_evidence: 'https://example.test/design' })
+    const statePath = '/emails?id=eq.' + draft.id + '&select=stage,status,version'
+    const evidencePath = '/email_workflow_events?email_id=eq.' + draft.id + '&order=version.asc'
+    const snapshot = async () => ({
+      state: expect(await request(statePath, { token: designer.token }), 200),
+      evidence: expect(await request(evidencePath, { token: designer.token }), 200),
+      history: expect(await rpc(designer.token, 'email_history', { p_email: draft.id }), 200),
+    })
+    const beforeInvalidLinks = await snapshot()
+    for (const url of [
+      'https://example.test:99999/design', 'https://example.test:65536/design',
+      'https://example.test:0/design', 'https://example.test:-1/design', 'https://example.test:abc/design',
+      'https://example.test:99999999999999999999999/design', 'https://example..test/design',
+      'https://example.-test/design', 'https://test_.example/design', 'https://256.0.0.1/design',
+      'https://example.123/design', 'https://user@example.test/design', 'https:///design',
+      'http://example.test/design', 'ftp://example.test/design',
+      ' https://example.test/design', 'https://example.test/design ', 'https://example.test/a\u00a0b',
+      'https://example.test/a\tb',
+    ]) {
+      expect(await send(designer, body('submit_design', { p_evidence: url })), 400, '22023')
+      assert.deepEqual(await snapshot(), beforeInvalidLinks)
+    }
+    const design = await run(designer, 'submit_design', { p_evidence: 'https://design.example.test:65535/review?q=one%20two#draft' })
+    assert.equal(design.evidence, 'https://design.example.test:65535/review?q=one%20two#draft')
     await run(reviewer, 'approve_design', { p_evidence_version: design.version })
     await run(other, 'record_client_pending', { p_evidence_version: design.version })
     await run(other, 'record_client_revision', { p_evidence_version: design.version, p_evidence: 'Change layout' })
