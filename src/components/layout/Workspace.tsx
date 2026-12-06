@@ -27,6 +27,9 @@ export function Workspace({ client, links = [], children }: {
 
   return (
     <>
+      <a href="#workspace-main" className="absolute top-0 left-4 z-10 -translate-y-full rounded-md bg-white px-3 py-2 font-semibold text-accent focus:translate-y-2 focus:outline-2 focus:outline-accent">
+        Skip to main content
+      </a>
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <span className="font-semibold">JH Studios</span>
@@ -42,7 +45,7 @@ export function Workspace({ client, links = [], children }: {
           </Button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-5 py-8">
+      <main id="workspace-main" tabIndex={-1} className="mx-auto max-w-5xl px-5 py-8">
         {error && <p role="alert" className="mb-4 text-sm text-red-800">Sign-out failed. Try again.</p>}
         {children}
       </main>

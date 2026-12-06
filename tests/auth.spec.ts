@@ -247,6 +247,21 @@ test('active employee access survives refresh and never trusts role metadata', a
   await expect(page).toHaveURL('/login')
 })
 
+test('keyboard users can skip the workspace navigation and continue in the main content', async ({ page }) => {
+  await mockSupabase(page)
+  await login(page)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Search by')).toBeFocused()
+})
+
 test('missing profile and later deactivation block protected screens on the existing session', async ({ page }) => {
   const mock = await mockSupabase(page)
   mock.profile = false
