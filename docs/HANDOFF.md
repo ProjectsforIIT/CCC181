@@ -129,7 +129,7 @@ Merged PRs [#36](https://github.com/ProjectsforIIT/CCC181/pull/36), [#37](https:
 
 ### Merged Sprint 5 follow-up
 
-PRs #40 and #41 are merged. Final main `e795fb5` passed all three CI jobs, including the keyboard regression. The closure branch adds isolated verification for multi-duty negative access, literal text, cross-tab isolation and frontend replacement. The synthetic recovery procedure is prepared, with execution and hosted operational acceptance pending. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) · [Evidence and recovery procedure](TEST_REPORT.md#t11-follow-up-on-merged-main)
+PRs #40 and #41 are merged. Final main `e795fb5` passed all three CI jobs, including the keyboard regression. The closure runner passed multi-duty negative access, literal text, same-tab history and reload isolation, keyboard focus and attachment persistence across frontend process replacement. Internal validation is CHANGES REQUIRED because cross-tab isolation remains unverified. The synthetic recovery procedure is prepared, with execution and hosted operational acceptance pending. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) · [Evidence and recovery procedure](TEST_REPORT.md#t11-follow-up-on-merged-main)
 
 ## Historical Sprint 1 implementation and verification
 

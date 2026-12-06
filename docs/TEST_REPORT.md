@@ -2,11 +2,11 @@
 
 ## Target and verdicts
 
-The 7 December 2026 review targets frozen main `aae8a39457c19bf6e609d7f18b6d760dd3b408f8` (PR #39). The Sprint 5 integration changes are under review in [PR #40](https://github.com/ProjectsforIIT/CCC181/pull/40). Supabase replay uses disposable, loopback-only services on GitHub-hosted Ubuntu and synthetic identities/files. The existing canonical migrations and reviewed contracts are preserved.
+The 7 December 2026 review targets frozen main `aae8a39457c19bf6e609d7f18b6d760dd3b408f8` (PR #39). The Sprint 5 integration changes merged in [PR #40](https://github.com/ProjectsforIIT/CCC181/pull/40). Supabase replay uses disposable, loopback-only services on GitHub-hosted Ubuntu and synthetic identities/files. The existing canonical migrations and reviewed contracts are preserved.
 
 | Decision | Verdict |
 |---|---|
-| Internal validation | T11 remains open. Exact-main CI and retained evidence cover each story in layers. The isolated application, identity and workflow checks passed. Remaining gates include uncovered security variants, recovery, redeploy retention, independent review and UAT. |
+| Internal validation | **CHANGES REQUIRED.** T11 remains open. Exact-main CI and retained evidence cover each story in layers. The isolated application, identity and workflow checks passed. Remaining gates include uncovered security variants, recovery, redeploy retention, independent review and UAT. |
 | Client demonstration | Role-based script prepared. No stakeholder session or demonstration was conducted. |
 | Production readiness | Held. Complete integrated acceptance, stakeholder UAT, hosted release gates and verified backup/restore before release. |
 
@@ -75,15 +75,15 @@ Use the implemented application with synthetic data in a disposable stack. Preco
 
 ## T11 follow-up on merged main
 
-PR [#40](https://github.com/ProjectsforIIT/CCC181/pull/40) merged at `120ae62` and PR [#41](https://github.com/ProjectsforIIT/CCC181/pull/41) merged at `e795fb5`. Reviewed the merged integration and keyboard changes. All three [main CI jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) passed at `e795fb5`, including the keyboard regression and the 35-case mocked Chromium suite. The disposable full-stack extension is under review in [PR #42](https://github.com/ProjectsforIIT/CCC181/pull/42).
+PR [#40](https://github.com/ProjectsforIIT/CCC181/pull/40) merged at `120ae62` and PR [#41](https://github.com/ProjectsforIIT/CCC181/pull/41) merged at `e795fb5`. Reviewed the merged integration and keyboard changes. All three [main CI jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678155716) passed at `e795fb5`, including the keyboard regression and the 35-case mocked Chromium suite. The disposable full-stack extension at `41077b9` passed after isolating the shared-tab finding. The companion CI jobs passed. The test-only extension and evidence are in [PR #42](https://github.com/ProjectsforIIT/CCC181/pull/42). [Live run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47679374764) · [Companion CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47679375033)
 
 | Follow-up | Coverage and boundary |
 |---|---|
-| Multi-role negative access | Retained SQL/PostgREST asserts Strategist/Copywriter self-review denial and Strategist/Builder fail-closed behavior, duties separation, wrong-role requests, and same-token scope changes. Follow-up adds a real browser account with two duties denied access to Administration while retaining its own email access. |
-| Input and rendering | Follow-up adds literal bracketed markup in brand, flow, email title, and brief. The retained suites cover unsafe design URLs and disallowed attachment types and sizes. Chromium coverage is bounded to those fields and the exercised routes. |
-| Browser cache | Follow-up opens protected content in a second tab, signs out and switches identities in the shared context, then revisits the record from both tabs. Existing Back/Forward and attachment no-store assertions are retained. Other browser engines and offline cache behavior remain unmeasured. |
-| Attachment persistence | Follow-up replaces the frontend process on the same loopback origin with the backend running, then downloads the pre-existing object and compares bytes. This exercises local application process replacement. Hosted builds and operational deployment behavior remain release gates. |
-| Keyboard | Follow-up exercises Tab, Enter and focus on the main landmark against real Auth. The merged mocked regression covers the skip link and subsequent keyboard access. Screen-reader and stakeholder accessibility checks remain pending. |
+| Multi-role negative access | Retained SQL/PostgREST asserts Strategist/Copywriter self-review denial and Strategist/Builder fail-closed behavior, duties separation, wrong-role requests, and same-token scope changes. The follow-up passed with a real browser account with two duties denied access to Administration while retaining its own email access. |
+| Input and rendering | The follow-up verified literal bracketed markup in brand, flow, email title, and brief. The retained suites cover unsafe design URLs and disallowed attachment types and sizes. Chromium coverage is bounded to those fields and the exercised routes. |
+| Browser cache | Same-tab sign-out, account switch, Back/Forward and reload cover the selected Chromium path. Two attempts to establish the existing worker session in a second tab failed before the switch. That leaves shared-tab cache isolation unverified, with no unauthorized disclosure observed. Offline cache and other engines remain unmeasured. [First diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47678875438) · [Second diagnostic run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47679132301) |
+| Attachment persistence | The follow-up replaced the frontend process on the same loopback origin with the backend running, then downloaded the pre-existing object and matched the bytes. This exercises local application process replacement. The existing production build requires a hosted Supabase origin and the production client rejects loopback. The disposable run exercises Vite process replacement. Hosted artifact deployment remains a separate release gate. |
+| Keyboard | The follow-up passed Tab, Enter and focus on the main landmark against real Auth. The merged mocked regression covers the skip link and subsequent keyboard access. Screen-reader and stakeholder accessibility checks remain pending. |
 
 ### Isolated recovery drill preparation
 
