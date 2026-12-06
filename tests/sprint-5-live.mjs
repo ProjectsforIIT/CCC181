@@ -65,6 +65,15 @@ try {
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
 
+  phase = 'second tab loads the shared employee session'
+  const previousTab = await page.context().newPage()
+  await previousTab.goto(appOrigin)
+  await expect(previousTab.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
+  phase = 'second tab opens the assigned email from its dashboard'
+  await previousTab.getByRole('link', { name: title, exact: true }).click()
+  await expect(previousTab.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  await page.bringToFront()
+
   phase = 'browser uploads and downloads exact bytes through Edge and Storage'
   const attachments = page.getByRole('region', { name: 'Attachments' })
   const bytes = Buffer.from('%PDF-1.4\nsynthetic browser fixture\n%%EOF\n')
@@ -87,10 +96,6 @@ try {
   expect(download.suggestedFilename()).toBe(filename)
   expect(await readFile(await download.path())).toEqual(bytes)
 
-  phase = 'second tab opens the assigned record'
-  const previousTab = await page.context().newPage()
-  await previousTab.goto(appOrigin + '/emails/' + emailId)
-  await expect(previousTab.getByRole('heading', { name: title, exact: true })).toBeVisible()
   phase = 'first tab signs out and signs in as unassigned employee'
   await page.bringToFront()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
