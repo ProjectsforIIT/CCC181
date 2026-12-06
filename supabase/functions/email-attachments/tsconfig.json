@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "npm:@supabase/supabase-js@2.120.0": ["../../../node_modules/@supabase/supabase-js"]
+    }
+  },
+  "include": ["*.ts"]
+}

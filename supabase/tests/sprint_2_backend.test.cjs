@@ -58,7 +58,17 @@ async function fixtureSchema(db) {
     create role authenticated;
     create role service_role bypassrls;
     create role authenticator login noinherit;
-    grant anon, authenticated to authenticator;
+    grant anon, authenticated, service_role to authenticator;
+    create schema storage;
+    create table storage.buckets (
+      id text primary key, name text not null, public boolean not null,
+      file_size_limit bigint, allowed_mime_types text[]
+    );
+    create table storage.objects (bucket_id text not null, name text not null, metadata jsonb, primary key(bucket_id,name));
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated, service_role;
+    grant all on storage.objects to anon, authenticated, service_role;
+    create policy synthetic_permissive_storage on storage.objects for all using (true) with check (true);
     create schema auth;
     grant usage on schema auth to authenticated, anon, service_role;
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -412,6 +422,96 @@ test('Sprint 2 core records and duties through PostgREST', { timeout: 60000 }, a
     await db.query('update public.profiles set active=false where id=$1', [builder.id])
     expect(await send(builder, deploy), 403, '42501')
     assert.deepEqual(expect(await request(auditPath, { token: builder.token }), 200), [])
+  })
+
+  await t.test('Sprint 4 live scope, protected attachments, and archive/restore retention', async () => {
+    const lead = await provision(db, secret, 'archive-owner', 'strategist')
+    const employee = await provision(db, secret, 'archive-assignee')
+    const observer = await provision(db, secret, 'archive-outsider', 'strategist')
+    const service = signToken(secret, { role: 'service_role' })
+    const scope = { p_actor: employee.id, p_session: employee.session }
+    const manager = { p_actor: lead.id, p_session: lead.session }
+    const b = expect(await rpc(lead.token, 'create_brand', { p_name: 'Archive source' }), 200)
+    const f = expect(await rpc(lead.token, 'create_email_flow', { p_brand: b.id, p_name: 'Scoped Campaign %' }), 200)
+    let e = expect(await rpc(lead.token, 'create_email', { p_flow: f.id, p_title: 'Scoped Email %' }), 200)
+    const sibling = expect(await rpc(lead.token, 'create_email', { p_flow: f.id, p_title: 'Scoped Email sibling' }), 200)
+    e = expect(await assign(lead, e.id, e.version, 'builder', employee.id), 200)
+    const search = (token, q, kind, options) => rpc(token, 'search_work', {
+      p_query: q, p_kind: kind, ...options,
+    })
+    assert.deepEqual(expect(await search(employee.token, 'cAmPaIgN %', 'flow'), 200).map(row => row.id), [f.id])
+    assert.deepEqual(expect(await search(employee.token, 'SCOPED email', 'email'), 200).map(row => row.id), [e.id])
+    assert.deepEqual(expect(await search(observer.token, 'Scoped', 'flow'), 200), [])
+    assert.deepEqual(expect(await search(employee.token, 'sibling', 'email'), 200), [])
+    const page = expect(await search(lead.token, 'Scoped Email', 'email', { p_limit: 1 }), 200)
+    const next = expect(await search(lead.token, 'Scoped Email', 'email', { p_limit: 1, p_after: page[0].id }), 200)
+    assert.deepEqual([page[0].id, next[0].id].sort(), [e.id, sibling.id].sort())
+    const reserve = (actor, email = e.id, size = 31) => rpc(service, 'attachment_reserve', {
+      ...actor, p_email: email, p_name: 'evidence.pdf', p_type: 'application/pdf', p_size: size,
+    })
+    const readAttachment = (actor, id) => rpc(service, 'attachment_download', { ...actor, p_id: id })
+    const finalize = (actor, id) => rpc(service, 'attachment_finalize', { ...actor, p_id: id })
+    const archive = (token, active, version = e.version) => rpc(token, 'set_email_archive', {
+      p_email: e.id, p_expected_version: version, p_archive: active,
+    })
+    expect(await reserve(scope, sibling.id), 403, '42501')
+    expect(await reserve(scope, e.id, 10_000_001), 400, '23514')
+    const direct = await rpc(employee.token, 'attachment_reserve', {
+      ...scope, p_email: e.id, p_name: 'evidence.pdf', p_type: 'application/pdf', p_size: 31,
+    })
+    assert.ok([403, 404].includes(direct.status))
+    expect(await archive(lead.token, true), 409, 'PT409')
+    const pending = expect(await reserve(scope), 200)
+    assert.deepEqual(await list(employee.token, 'email_attachments'), [])
+    expect(await finalize(scope, pending), 400, '23514')
+    await db.query("insert into storage.objects values ('jh-email-attachments',$1,$2)", [pending, { size: 31, mimetype: 'application/pdf' }])
+    await db.query('begin')
+    try {
+      await db.query('set local role authenticated')
+      assert.deepEqual((await db.query('select * from storage.objects')).rows, [])
+      await assert.rejects(db.query("insert into storage.objects values ('jh-email-attachments','arbitrary','{}')"), { code: '42501' })
+    } finally {
+      await db.query('rollback')
+    }
+    expect(await finalize(scope, pending), 204)
+    assert.deepEqual(await list(employee.token, 'email_attachments'), [{ id: pending }])
+    assert.deepEqual(expect(await readAttachment(scope, pending), 200), [{ media_type: 'application/pdf', byte_size: 31 }])
+    assert.deepEqual(expect(await readAttachment({ p_actor: observer.id, p_session: observer.session }, pending), 200), [])
+    const abandoned = expect(await reserve(scope), 200)
+    expect(await rpc(service, 'attachment_cleanup_batch', {}), 200)
+    await db.query("update public.email_attachments set created_at = clock_timestamp() - interval '25 hours' where id=any($1::uuid[])", [[pending, abandoned]])
+    assert.deepEqual(expect(await rpc(service, 'attachment_cleanup_batch', {}), 200), [abandoned])
+    await db.query("insert into storage.objects values ('jh-email-attachments',$1,'{}')", [abandoned])
+    assert.deepEqual(expect(await rpc(service, 'attachment_cleanup_batch', {}), 200), [abandoned])
+    await db.query('delete from storage.objects where name=$1', [abandoned]) // synthetic Storage deletion
+    assert.deepEqual(expect(await rpc(service, 'attachment_cleanup_batch', {}), 200), [])
+    expect(await finalize(scope, abandoned), 403, '42501')
+
+    // Deployment is pre-verified by the Sprint 3 matrix. Seed terminal state for archive protocol checks.
+    await db.query("update public.emails set stage='deployment',status='deployed' where id=$1", [e.id])
+    expect(await reserve(scope), 403, '42501')
+    expect(await archive(observer.token, true), 403, '42501')
+    expect(await archive(employee.token, true), 403, '42501')
+    const completedVersion = e.version
+    const attempts = await Promise.all([archive(lead.token, true), archive(lead.token, true)])
+    assert.deepEqual(attempts.map(result => result.status).sort(), [200, 409])
+    e = expect(attempts.find(result => result.status === 200), 200)
+    assert.equal(e.version, completedVersion + 1)
+    assert.equal(e.archived_by, lead.id)
+    assert.deepEqual(await list(employee.token, 'email_attachments'), [])
+    assert.deepEqual(expect(await readAttachment(scope, pending), 200), [])
+    assert.deepEqual(expect(await search(employee.token, 'Scoped', 'email'), 200), [])
+    assert.deepEqual(expect(await search(employee.token, 'Scoped', 'flow'), 200), [])
+    assert.deepEqual(expect(await readAttachment(manager, pending), 200), [{ media_type: 'application/pdf', byte_size: 31 }])
+    e = expect(await archive(lead.token, false), 200)
+    assert.equal(e.status, 'deployed')
+    assert.equal(e.archived_at, null)
+    assert.deepEqual(await list(employee.token, 'email_attachments'), [{ id: pending }])
+    assert.deepEqual(expect(await rpc(lead.token, 'email_history', { p_email: e.id, p_limit: 2 }), 200)
+      .map(item => item.action), ['email_restored', 'email_archived'])
+    await db.query('delete from auth.sessions where id=$1', [employee.session])
+    assert.deepEqual(expect(await readAttachment(scope, pending), 200), [])
+    assert.deepEqual(await list(employee.token, 'email_attachments'), [])
   })
 
 })

@@ -78,6 +78,10 @@
 - The focused frontend check confirmed rejection of the original URL and acceptance of the valid test link. The server remains stricter for some browser-parseable URLs, including port zero. The frontend handles the server's validation error and allows correction without advancing the email.
 - Dual-role Check currently requires a separate Builder. Alternative copy reviewers and replacement of disabled contributors whose duties already produced evidence await policy decisions. The existing fail-closed rules remain in effect.
 
+## Sprint 4 backend
+
+- D01/D02/D03 and the D09 attachment subdecision are approved. The backend adds scoped search, archive/restore, a private Storage bucket and authenticated attachment transport. Isolated PostgreSQL/PostgREST and mocked attachment request tests passed. Independent review, frontend integration, full Storage/Edge verification and hosted release gates remain pending. [Decisions](SPRINT_4_DECISIONS.md) · [Frontend contract](SPRINT_4_BACKEND_CONTRACT.md)
+
 ## Historical Sprint 1 implementation and verification
 
 - Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. At the initial review, identity and coexistence approvals were pending. The acceptance and migration records above supersede that baseline.

@@ -27,6 +27,10 @@ jobs:
         run: |
           node node_modules/typescript/bin/tsc -p supabase/functions/identity-lifecycle
           node --test supabase/functions/identity-lifecycle/handler.test.ts
+      - name: Test Sprint 4 attachment request handling
+        run: |
+          node node_modules/typescript/bin/tsc -p supabase/functions/email-attachments
+          node --test supabase/functions/email-attachments/handler.test.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
