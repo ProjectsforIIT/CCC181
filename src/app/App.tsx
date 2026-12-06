@@ -59,7 +59,7 @@ function ProtectedWorkspace({ client, session }: { client: AppSupabaseClient; se
             <p className="mt-2 font-medium">{displayName}</p>
             <p className="mt-1 text-sm text-muted">{[admin && 'Administrator', strategist && 'Strategist'].filter(Boolean).join(' · ') || 'Employee'}</p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <EmailList client={work} assignee={session.user.id} />
+              <EmailList client={work} viewer={session.user.id} strategist={strategist} />
               {strategist && <Brands client={work} heading={false} />}
               {admin && (
                 <section className="rounded-lg border border-line bg-white p-5">

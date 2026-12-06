@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Tables, Database } from '../../types/database.sprint2'
+import type { Tables, Database } from '../../types/database.sprint3'
 
 export type Brand = Tables<'brands'>
 export type Flow = Tables<'email_flows'>

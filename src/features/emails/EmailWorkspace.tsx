@@ -5,6 +5,9 @@ import type { WorkSupabaseClient } from '../../lib/supabase'
 import { Breadcrumbs, WorkHeading, WorkStatus, field, panel, useWorkMutation } from '../work/components'
 import { deadlineLabel, duties, emailTitle, isWorkId, pageSize, read, useCursor, useWorkRead, type Assignment, type Duty, type Email } from '../work/data'
 
+import { WorkflowHistory, WorkflowPanel } from './WorkflowPanel'
+import { canChangeDuty, workflowLabel, workflowNext } from './workflow'
+
 type Scope = { client: WorkSupabaseClient; strategist: boolean; userId: string }
 type Refresh = (clear?: boolean) => void
 
@@ -18,23 +21,25 @@ function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string
   const load = useCallback(async (signal: AbortSignal) => {
     const email = await read(client.from('emails').select('*').eq('id', id).abortSignal(signal).maybeSingle())
     if (!email || signal.aborted) return null
-    const [context, flow, assignments] = await Promise.all([
+    const [context, flow, assignments, next] = await Promise.all([
       read(client.rpc('email_parent_context', { p_email: id }).abortSignal(signal)),
       strategist ? read(client.from('email_flows').select('id,brand_id')
         .eq('id', email.flow_id).abortSignal(signal).maybeSingle()) : null,
       read(client.from('email_assignments').select('*').eq('email_id', id).abortSignal(signal)),
+      workflowNext(client, id, signal),
     ])
     const parent = context?.[0]
     if (!parent || parent.flow_id !== email.flow_id) return null
     const manage = flow?.id === parent.flow_id && flow.brand_id === parent.brand_id
     const visibleAssignments = (assignments ?? []).filter(row => manage || row.user_id === userId)
-    return manage || visibleAssignments.length ? { email, parent, manage, assignments: visibleAssignments } : null
+    return manage || visibleAssignments.length ? { email, parent, manage, next, assignments: visibleAssignments } : null
   }, [client, id, strategist, userId])
   const { result, reload } = useWorkRead(load)
   if (result.status !== 'ready') return <WorkStatus status={result.status} reload={reload} />
   if (!result.data) return <WorkStatus status="denied" reload={reload} />
-  const { email, parent, manage, assignments } = result.data
+  const { email, parent, manage, next, assignments } = result.data
   const editable = manage && email.stage === 'brief' && email.status === 'draft'
+  const editAssignments = manage && duties.some(([duty]) => canChangeDuty(email, duty))
 
   return <>
     <WorkHeading title={emailTitle(email)}>
@@ -43,7 +48,7 @@ function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string
         { label: parent.brand_name, to: manage ? `/brands/${parent.brand_id}` : undefined },
         { label: parent.flow_name, to: manage ? `/flows/${parent.flow_id}` : undefined },
       ]} />
-      <p className="text-sm capitalize text-muted">{email.status}</p>
+      <p className="text-sm font-medium text-muted">{workflowLabel(email.stage)} · {workflowLabel(email.status)}</p>
     </WorkHeading>
     <div className="grid items-start gap-4 md:grid-cols-[3fr_2fr]">
       {editable ? <DraftForm client={client} email={email} reload={reload} /> : <section className={panel}>
@@ -52,13 +57,17 @@ function EmailWorkspace({ client, id, strategist, userId }: Scope & { id: string
         <h2 className="mt-6 text-lg font-semibold">Deadline</h2>
         <p className="mt-2 text-sm">{email.deadline_at ? deadlineLabel(email.deadline_at) : 'No deadline set.'}</p>
       </section>}
-      {editable ? <AssignmentEditor client={client} email={email} assignments={assignments} reload={reload} />
+      {editAssignments ? <AssignmentEditor key={email.stage} client={client} email={email} assignments={assignments} reload={reload} />
         : <section className={panel}>
           <h2 className="text-lg font-semibold">{manage ? 'Assignments' : 'Your duties'}</h2>
           {assignments.length ? <ul className="mt-3 space-y-2 text-sm">{duties.filter(([duty]) =>
             assignments.some(row => row.duty === duty)).map(([duty, label]) => <li key={duty}>{label}</li>)}</ul>
             : <p className="mt-3 text-sm text-muted">No duties assigned.</p>}
         </section>}
+    </div>
+    <div className="mt-4 grid items-start gap-4 md:grid-cols-[3fr_2fr]">
+      <WorkflowPanel client={client} email={email} userId={userId} next={next} managedAssignments={manage ? assignments : undefined} reload={reload} />
+      <WorkflowHistory client={client} email={email} userId={userId} />
     </div>
   </>
 }
@@ -147,7 +156,8 @@ function AssignmentEditor({ client, email, assignments, reload }: {
     read(client.rpc('assignment_staff', { p_email: email.id, p_after: after, p_limit: pageSize }).abortSignal(signal)),
   [client, email.id, after])
   const staffRead = useWorkRead(load)
-  const [duty, setDuty] = useState<Duty>('copywriter')
+  const editableDuties = duties.filter(([duty]) => canChangeDuty(email, duty))
+  const [duty, setDuty] = useState<Duty>(editableDuties[0]?.[0] ?? 'copywriter')
   const [selected, setSelected] = useState('')
   const [expected, setExpected] = useState(email.version)
   const [savedVersion, setSavedVersion] = useState<number>()
@@ -170,7 +180,7 @@ function AssignmentEditor({ client, email, assignments, reload }: {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (conflict || !names.has(selected) || selected === ineligible || selected === assignmentsByDuty.get(duty)) return
+    if (!canChangeDuty(email, duty) || conflict || !names.has(selected) || selected === ineligible || selected === assignmentsByDuty.get(duty)) return
     void mutation.save(() => read(client.rpc('set_email_assignment', {
       p_email: email.id, p_duty: duty, p_user: selected, p_expected_version: expected,
     })), updated => {
@@ -197,10 +207,10 @@ function AssignmentEditor({ client, email, assignments, reload }: {
       ? <form className="space-y-3 border-t border-line pt-4" onSubmit={save}>
         <fieldset disabled={mutation.busy || waiting} className="space-y-3">
           <label className="block text-sm font-semibold">Duty<select className={field} value={duty} onChange={event => {
-            const next = duties.find(([code]) => code === event.target.value)
+            const next = editableDuties.find(([code]) => code === event.target.value)
             if (next) setDuty(next[0])
             changeSelection('')
-          }}>{duties.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+          }}>{editableDuties.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
           <label className="block text-sm font-semibold">Staff member<select className={field} value={selected}
             onChange={event => changeSelection(event.target.value)} required>
             <option value="">{staff.length ? 'Select active staff' : 'No active staff on this page'}</option>
