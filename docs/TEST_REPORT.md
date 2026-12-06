@@ -1,0 +1,72 @@
+# Sprint 5 test report
+
+## Target and verdicts
+
+The 7 December 2026 review targets frozen main `aae8a39457c19bf6e609d7f18b6d760dd3b408f8` (PR #39). The Sprint 5 integration changes are under review in [PR #40](https://github.com/ProjectsforIIT/CCC181/pull/40). Supabase replay uses disposable, loopback-only services on GitHub-hosted Ubuntu and synthetic identities/files. The existing canonical migrations and reviewed contracts are preserved.
+
+| Decision | Verdict |
+|---|---|
+| Internal validation | T11 remains open. Exact-main CI and retained evidence cover each story in layers. The real-browser workflow passed. The remaining gates include full-stack Admin journeys, recovery, redeploy retention, independent review and UAT. |
+| Client demonstration | Role-based script prepared. No stakeholder session or demonstration was conducted. |
+| Production readiness | Held. Complete integrated acceptance, stakeholder UAT, hosted release gates and verified backup/restore before release. |
+
+## Executed checks and evidence
+
+| ID | Environment, target and commands | Actual result |
+|---|---|---|
+| CI | GitHub-hosted Ubuntu, exact main `aae8a39`, Node 24. `npm ci`, lint, typecheck, Vitest, build, comparator, identity and attachment handler tests, Chromium, replay guards, recovery tests and `run_lifecycle_postgres_ci.sh` for lifecycle and Sprint 2–4 API. PostgreSQL 17.12 and PostgREST 16.6. | All three jobs passed. The accepted regression count is 8 Vitest and 34 mocked Chromium tests. PostgreSQL/PostgREST uses synthetic Auth rows and signed local tokens. [Exact-main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47675856803) |
+| I69 | Accepted Migration 1 disposable authorization and replay. | All 69 assertions and the catalog/type comparison passed. Historical identity baseline. [Authorization](https://github.com/ProjectsforIIT/CCC181/actions/runs/47153319649) · [Replay](https://github.com/ProjectsforIIT/CCC181/actions/runs/47193874963/artifacts/15770025340) |
+| I112 | GitHub-hosted disposable Supabase, reviewed three-migration lifecycle prefix, `da9bb72`. | 112 assertions passed, including real Auth/Edge browser invitation and recovery callbacks, factor enforcement, revocation and cleanup. Historical end-to-end evidence for this prefix. Fresh replay at frozen main also passed. [Run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601) · [Artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15839337718) · [Fresh replay](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676813061) |
+| S44 | GitHub-hosted disposable Supabase CLI 3.5.0, accepted Sprint 4 Storage source, `sprint_4_storage_live.py`. | 44 real Auth/PostgreSQL/PostgREST/Storage/Edge API assertions and cleanup passed. Archive/restore retained exact bytes. [Run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47673853485) |
+| S5 | GitHub-hosted disposable Supabase CLI 3.5.0 and Chromium, PR #40 commit `9fb202d`. Runs the existing Storage assertions plus browser sign-in, dashboard, upload/download and account switching. | Storage, real Chromium and teardown job passed. Regression and audit jobs passed. GitHub lists the retained artifact. The worker proxy blocked downloading its ZIP for independent inspection. [Isolated job](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676469108) · [Artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676469108/artifacts/15999585184) · [Regression and audit jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676469079) |
+| S5 workflow | PR #40 `d982095`, same runner and services, with real-browser record creation, assignments, revisions, handoffs, deployment, search, archive and restore. | Passed, including all approved workflow stages, copy/design/client/build revisions, assignment handoffs, archive/restore and cleanup. [Runner](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676767905) · [Artifact](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676767905/artifacts/15999290731) · [Regression jobs](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676767849) |
+| Keyboard | PR #41 `d0665fb`, targeted baseline regression and updated mocked Chromium suite. | Baseline reproduced missing skip-to-main access. After correction all 35 Chromium cases and all three GitHub CI jobs passed. [Correction](https://github.com/ProjectsforIIT/CCC181/pull/41) · [CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47676537337) |
+| Audit | Cloud Node 24, frozen `package-lock.json`, `npm audit --cache /workspace/.ccc181-npm-cache --json`. | Exit 0. Zero npm advisories across all reported severities. PR #40 adds a high-severity CI gate. |
+| Build review | Cloud, Sprint 5 integration checkout, `npm run build`, generated bundle scan and `dist/_headers` inspection. | Build and targeted scan passed. Scope covers common Supabase/JWT credential formats and generated policy. Hosted HTTPS, CSP enforcement and deployed log inspection remain external gates. |
+
+## Functional coverage
+
+“Mock” means existing Playwright browser checks with mocked Supabase. “API” means disposable PostgREST or the live Storage matrix. Results below carry forward from accepted evidence. The final integrated-browser gaps remain visible.
+
+| Acceptance IDs | Evidence and remaining gap |
+|---|---|
+| AC-01 | I69/I112 and mock cover invitation, confirmation, password activation and login. Recheck Admin invitation and MFA on the complete final stack. Hosted SMTP pending. |
+| AC-02 | I112 and mock cover grant/revoke and same-token denial. Final browser Admin grant/revoke pending. |
+| AC-03 | I69/I112, CI, mock and accepted Sprint 4 live API counts cover login, row scope, filters and reassignment. S5 verified real browser scope and account switching. Full multi-role browser coverage pending. |
+| AC-04–05 | CI, mock and S44 verify ownership, hierarchy and validated relationships. S5 workflow passed real browser creation through all three forms. Invalid-parent denials remain evidenced at the API layer. |
+| AC-06–07 | CI and mock cover brief/version updates, assignment constraints, scope and revocation. S44 creates a real assignment through the RPC. S5 workflow passed browser brief edit and four per-email duty assignments. The designer/approver conflict is covered at API and mocked UI layers. |
+| AC-08–10 | CI and mock cover immutable copy/design revisions, authorized current-evidence review, cross-stage rejection and valid transitions. S5 workflow passed the corresponding approved actions through the real UI. |
+| AC-11–12 | CI and mock cover pending/revision/fresh approval before Build and authorized Builder completion. S5 workflow passed the corresponding approved actions through the real UI. |
+| AC-13–14 | CI and mock cover scoped status/deadline, next action, handoff and atomic history. S5 workflow passed real browser handoffs between active user sessions. CI and mock retain deadline and exact queue-state assertions. |
+| AC-15 | CI and mock cover Check fail/pass and pending/explicit deployment confirmation. S5 workflow passed the corresponding approved actions through the real UI. |
+| AC-16 | S44 and mock cover upload, retrieval and archival persistence. S5 verified browser byte round-trip. Separate application redeploy retention pending. |
+| AC-17–18 | CI and mock cover scoped filters/counts, cursor reset and literal search. S5 workflow verified scoped search. Combined filter and pagination coverage remains API and mocked browser. |
+| AC-19–20 | CI, S44 and mock cover ordered history, archive/restore, scope and retention. S5 workflow verified scoped completion listing, archive/restore and the resulting history entries. |
+
+## Mandatory security and applicable NFRs
+
+| Controls | Evidence and residual gaps |
+|---|---|
+| SEC-01–04, SEC-14, NFR-P06 | I69/I112, CI, mock and S44 cover invite-only Auth, anonymous and ordinary-user denials, approved-factor MFA, last-Admin protection, live role/account/session checks and cross-scope isolation. Full-stack browser Admin checks remain pending. |
+| SEC-05–09, NFR-P02 | CI API checks direct mutation grants, reviewer separation, missing prerequisites, stale and competing writes, retry idempotency, immutable audit and rollback under synthetic sessions. Final full-stack repeat of the multi-user workflow remains pending. |
+| SEC-10–11, SEC-16, NFR-P03 | CI, mock and S44 cover private Storage, direct read/write/delete denial or no effect, no-store delivery, content/size/name validation, visible archive scope and restore. Separate redeploy, cleanup scheduling and release operations remain open. |
+| SEC-12 | CI checks server validation and invalid links. Static frontend review found React interpolation and HTTPS-only validated external design links, with no raw HTML sinks. Broader malicious-text and browser-rendering verification remains pending. |
+| SEC-13, NFR-P01 | Reviewed RLS on seven app tables, explicit revokes and fixed search paths on public SECURITY DEFINER functions, service-only Storage transport and CSP/header generation. Audit found zero npm advisories. Bundle scan result above. Deployed HTTPS, header enforcement and deployed log scan pending. |
+| SEC-15 | Mock verifies logout and route denial. S5 verified same-browser account switching and direct protected link denial. Browser Back/cache and the full account revocation journey remain open. |
+| NFR-P05 | Sprint 4 mobile and error-state regressions passed. A missing skip link was reproduced (medium usability). PR #41 adds the skip link and a keyboard regression. Independent review remains pending. Broader keyboard and assistive-technology review and UAT remain pending. |
+| REC-01, NFR-P04 | Backup and restore drill with separate Storage bytes, sampled workflows, scope verification and measured RPO/RTO remains pending. |
+
+Static backend review found no confirmed critical or high issue. A history-check run failed because the browser test used the Strategist queue heading for an employee dashboard. The locator was corrected to the employee heading. [Failed run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47677084663) Preserve fail-closed policies for dual-role Check, alternative copy reviewers, and replacement of disabled contributors whose duties already produced evidence. No conclusion about undiscovered defects follows from the partial integrated coverage.
+
+## Role-based UAT and demonstration script
+
+Use the implemented application with synthetic data in a disposable stack. Preconditions are an operator-approved MFA Admin, two Strategists with separate brands, distinct test staff for each assigned duty, an unassigned participant, local mail capture and a small synthetic PDF. Record date, commit, participant role, observed behavior, pass/fail, defect link and stakeholder sign-off for each row.
+
+| Roles | Steps | Expected | Actual |
+|---|---|---|---|
+| Admin and new employee | Sign in, complete approved TOTP challenge, invite a synthetic employee, open captured invitation, activate and sign in. Grant and revoke Strategist while the employee stays signed in. Deactivate a separate fixture. | Invitation works once, work access updates with the live role, and disabled account loses access. | Pending stakeholder UAT |
+| Managing Strategist and staff | Create brand, flow and email, save title/brief/deadline, assign distinct duties, filter by stage/status and search. Open assigned detail as assigned staff and try the same link as unrelated staff and another Strategist. | Owned and assigned work appears as scoped. Unrelated records and counts remain hidden. | Pending stakeholder UAT |
+| Copywriter, Strategist, Designer and Approver | Start Copy, submit, request revision, resubmit and approve. Submit design, request revision and approve replacement. Record client pending, revision and final approval after updated evidence. | Revisions remain visible as immutable history. Each successful action updates handoff. Build stays blocked until current approvals. | Pending stakeholder UAT |
+| Builder and managing Strategist | Complete Build, fail Check, correct and pass Check, record pending deployment, then explicitly confirm deployment. | Failed Check reopens Build. Completed work records the deployment outcome and ordered history. | Pending stakeholder UAT |
+| Assigned staff and Strategist | Upload and download a PDF before deployment. Archive completed work, verify ordinary access disappears, restore and download the same bytes. | Private attachment and history survive archive/restore. Scoped counts and search update. | Pending stakeholder UAT |
+| All roles | Use keyboard to reach main content, submit a form, recover from an error, sign out and switch users on the same browser. | Focus is visible, errors are actionable and no previous-user content is exposed. | Pending stakeholder UAT |

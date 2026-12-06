@@ -3,11 +3,12 @@ import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, expect } from '@playwright/test'
+import { verifyIdentity } from './sprint-5-identity.mjs'
 import { verifyWorkflow } from './sprint-5-workflow.mjs'
 
 const appOrigin = 'http://127.0.0.1:5173'
 const apiOrigin = 'http://127.0.0.1:54321'
-const { publishableKey, worker, outsider, manager, contributor, title, emailId } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
+const { publishableKey, worker, outsider, manager, contributor, title, emailId, admin, delivery } = JSON.parse(await readFile('/dev/stdin', 'utf8'))
 if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error('Expected a local publishable key.')
 
 const vite = spawn(process.execPath, [
@@ -77,7 +78,7 @@ try {
   await expect(page.getByRole('button', { name: 'Download ' + filename })).toHaveCount(0)
   phase = 'browser history retains current account scope'
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Work queue' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Assigned work' })).toBeVisible()
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0)
   await page.goForward()
   await expect(page.getByRole('heading', { name: 'Record unavailable' })).toBeVisible()
@@ -86,6 +87,7 @@ try {
     browser, appOrigin, signIn, accounts: { worker, outsider, manager, contributor },
     setPhase: name => { phase = name },
   })
+  await verifyIdentity({ browser, appOrigin, signIn, admin, delivery, setPhase: name => { phase = name } })
 } catch {
   process.stderr.write('Browser verification failed during: ' + phase + '\n')
   process.exitCode = 1

@@ -1,6 +1,7 @@
 """Verify the merged attachment backend against a temporary local Supabase stack."""
 import base64
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 import traceback
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
@@ -19,7 +21,10 @@ from replay_migration_1_local import (
     ROOT, cleanup_stack, command, container_evidence, local_bindings, verify_runner, write_evidence,
 )
 
+from replay_migration_2_local import prepare_adapter, prepare_config
+
 ORIGIN = "http://127.0.0.1:54321"
+APP_ORIGIN = "http://127.0.0.1:5173"
 BUCKET = "jh-email-attachments"
 PDF = b"%PDF-1.4\nsynthetic fixture\n%%EOF\n"
 
@@ -51,7 +56,7 @@ def request(key, method, path, data=None, token=None, mime=None, extra=None):
             error.close()
 
 
-def matrix(pg, anon, service, cleanup_key, evidence):
+def matrix(pg, anon, service, cleanup_key, evidence, delivery=None):
     completed = []
     browser_accounts = {}
 
@@ -77,7 +82,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
         uid = str(UUID(json.loads(check(f"create {name}", created, (200, 201)))["id"]))
         psql(pg, f"insert into public.profiles(id,display_name,active) values ('{uid}','Synthetic',true)")
         token = request(anon, "POST", "/auth/v1/token?grant_type=password", {"email": email, "password": password})
-        if os.getenv("JH_VERIFY_LIVE_BROWSER") == "1":
+        if delivery:
             browser_accounts[name] = {"email": email, "password": password, "id": uid}
         return uid, json.loads(check(f"sign in {name}", token, (200,)))["access_token"]
 
@@ -170,7 +175,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
           f"select count(*) from storage.objects where bucket_id='{BUCKET}' and name='{orphan}'").strip() == "0")
 
 
-    if browser_accounts:
+    if delivery:
         if len(completed) != 44:
             raise VerificationError("Expected the 44 accepted Storage assertions before browser verification.")
         fixture("contributor")
@@ -181,11 +186,33 @@ def matrix(pg, anon, service, cleanup_key, evidence):
             "p_email": browser_email, "p_expected_version": 0, "p_user": worker_id, "p_duty": "builder",
         })[0] != 200:
             raise VerificationError("Could not assign the live browser fixture.")
-        payload = dict(browser_accounts, title=title, emailId=browser_email, publishableKey=anon)
+        admin_id, admin_session = fixture("browser-admin")
+        auth_prefix = "/auth/v1/factors"
+        factor = json.loads(request(anon, "POST", auth_prefix, {"factor_type": "totp"}, admin_session)[1])
+        factor_id = str(UUID(factor["id"]))
+        secret = factor["totp"]["secret"]
+        key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+        challenge = json.loads(request(anon, "POST", f"{auth_prefix}/{factor_id}/challenge", {}, admin_session)[1])
+        if 30 - time.time() % 30 < 4:
+            time.sleep(30 - time.time() % 30 + 0.3)
+        first_step = int(time.time() // 30)
+        digest = hmac.digest(key, first_step.to_bytes(8, "big"), "sha1")
+        offset = digest[-1] & 15
+        code = (int.from_bytes(digest[offset:offset + 4], "big") & 0x7fffffff) % 1_000_000
+        verified = request(anon, "POST", f"{auth_prefix}/{factor_id}/verify", {
+            "challenge_id": challenge["id"], "code": f"{code:06d}",
+        }, admin_session)
+        if verified[0] != 200:
+            raise VerificationError("Could not verify the synthetic Admin factor.")
+        psql(pg, f"""select identity_private.operator_admin('bootstrap', '{admin_id}', 'Synthetic Admin',
+            '{factor_id}', 'fixture.operator', 'fixture.approver', 'sprint5-local')""")
+        admin = dict(browser_accounts.pop("browser-admin"), key=key.hex(), firstStep=first_step)
+        payload = dict(browser_accounts, title=title, emailId=browser_email, publishableKey=anon,
+                       admin=admin, delivery=delivery)
         result = subprocess.run(
             ["node", "tests/sprint-5-live.mjs"], cwd=ROOT, input=json.dumps(payload), text=True,
             env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]},
-            capture_output=True, timeout=180, check=False,
+            capture_output=True, timeout=210, check=False,
         )
         if result.returncode:
             phase = re.search(r"(?m)^Browser verification failed during: [a-zA-Z ]+$", result.stderr)
@@ -197,6 +224,7 @@ def matrix(pg, anon, service, cleanup_key, evidence):
             "edge_storage_round_trip": "passed",
             "same_browser_account_switch_history_and_deep_link": "passed",
             "workflow_revisions_handoffs_search_archive_restore": "passed",
+            "admin_mfa_invite_activate_grant_revoke_deactivate": "passed",
         })
         print("PASS: real browser Auth, scoped dashboard, Edge/Storage round trip, account switch, and workflow through archive and restore", flush=True)
 
@@ -228,13 +256,23 @@ def main():
             configs = json.loads(re.sub(r"(?m)^\s*//[^\n]*$", "", (source / "config.jsonc").read_text()))
             if "remotes" in configs or configs["api"]["port"] != 54321 or configs["db"]["port"] != 54322:
                 raise VerificationError("Unexpected disposable base configuration.")
+            delivery = None
+            if os.getenv("JH_VERIFY_LIVE_BROWSER") == "1":
+                if os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+                    raise VerificationError("Integrated browser verification requires a GitHub-hosted runner.")
+                delivery_key, ca = prepare_adapter(work, env, network, project)
+                prepare_config(work, project, delivery_key, ca, app_origin=APP_ORIGIN)
+                delivery = {"key": delivery_key, "ca": ca}
+                configs = json.loads((target / "config.jsonc").read_text())
+                configs["functions"]["email-attachments"] = {"verify_jwt": False}
             cleanup_key = secrets.token_hex(32)
             configs.update(project_id=project, edge_runtime={"enabled": True, "policy": "per_worker", "secrets": {
-                "ATTACHMENTS_APP_ORIGIN": "http://127.0.0.1:5173", "ATTACHMENTS_CLEANUP_KEY": cleanup_key,
+                **configs["edge_runtime"].get("secrets", {}),
+                "ATTACHMENTS_APP_ORIGIN": APP_ORIGIN, "ATTACHMENTS_CLEANUP_KEY": cleanup_key,
             }})
             configs["auth"]["email"] = {"enabled": True, "enable_confirmations": True}
             migrations = target / "migrations"
-            migrations.mkdir(parents=True)
+            migrations.mkdir(parents=True, exist_ok=True)
             shutil.copytree(source / "functions/email-attachments", target / "functions/email-attachments")
             (target / "config.jsonc").write_text(json.dumps(configs))
             cli("Disposable Supabase startup", "start", "--network-id", network, timeout=600)
@@ -252,7 +290,7 @@ def main():
                 raise VerificationError("Unexpected disposable migration history.")
             write_evidence(evidence, "migrations.json", {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                            for path in sorted(migrations.glob("*.sql"))})
-            matrix(pg, anon, service, cleanup_key, evidence)
+            matrix(pg, anon, service, cleanup_key, evidence, delivery)
         except VerificationError as failure:
             write_evidence(evidence, "failure.json", {"error": str(failure)})
             raise
