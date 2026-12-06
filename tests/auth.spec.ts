@@ -74,7 +74,7 @@ async function mockSupabase(page: Page, options: {
         status: 204,
         headers: {
           'access-control-allow-origin': '*',
-          'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+          'access-control-allow-methods': 'GET, HEAD, POST, PUT, OPTIONS',
           'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*',
         },
       })
@@ -142,6 +142,9 @@ async function mockSupabase(page: Page, options: {
     }
     if (pathname === '/rest/v1/rpc/identity_self_roles') return route.fulfill({ json: state.roles })
     if (method === 'GET' && ['/rest/v1/brands', '/rest/v1/emails'].includes(pathname)) return route.fulfill({ json: [] })
+    if (method === 'HEAD' && pathname === '/rest/v1/emails') return route.fulfill({
+      headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' },
+    })
     if (pathname === '/functions/v1/identity-lifecycle') {
       state.calls.push(body.action)
       if (body.action === 'accept') {
@@ -885,4 +888,50 @@ test.describe('Sprint 3 workflow', () => {
     await expect(page.getByRole('button', { name: 'Approve copy', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Request copy revision', exact: true })).toHaveCount(0)
   })
+})
+
+test('Sprint 4 filters and counts only scoped work, resets paging, and clears revoked rows', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const auth = await mockSupabase(page)
+  const work = await mockWork(page, user.id, () => auth.roles)
+  const waiting = work.emails[1]
+  waiting.stage = 'client_approval'
+  waiting.status = 'on_hold'
+  work.assign(waiting.id, 'copywriter', user.id)
+
+  for (let index = 1; index <= 21; index++) {
+    const id = `e0000000-0000-4000-8000-${String(300 + index).padStart(12, '0')}`
+    work.emails.push({ ...waiting, id, title: `Assigned build ${index}`, stage: 'build', status: 'in_progress' })
+    work.assign(id, 'builder', user.id)
+  }
+
+  await login(page)
+  const counts = page.locator('dl[aria-label="Work queue counts"]')
+  const count = (label: string) => counts.locator('div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd')
+  await expect(count('Visible emails')).toHaveText('22')
+  await expect(count('In progress')).toHaveText('21')
+  await expect(count('On hold')).toHaveText('1')
+  await expect(page.getByRole('link', { name: 'Welcome email' })).toHaveCount(0)
+  await expect(page.getByText('Waiting for Managing Strategist')).toBeVisible()
+  await expect(page.getByText('Your turn').first()).toBeVisible()
+
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('in_progress')
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByRole('link', { name: 'Assigned build 21' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Stage', exact: true }).selectOption('client_approval')
+  await expect(page.getByText('No emails match these filters.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Previous page' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('on_hold')
+  await expect(page.getByRole('link', { name: 'Private email' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Assigned build 21' })).toHaveCount(0)
+
+  work.assign(waiting.id, 'copywriter', staff[0].id)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText('No emails match these filters.')).toBeVisible()
+  await expect(count('Visible emails')).toHaveText('21')
+  await expect(count('On hold')).toHaveText('0')
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.getByRole('link', { name: 'Assigned build 1', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Private email' })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

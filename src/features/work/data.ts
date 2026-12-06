@@ -79,6 +79,7 @@ export function useCursor() {
   const [history, setHistory] = useState<string[]>([])
   return {
     after: history.at(-1),
+    reset: () => setHistory([]),
     previous: history.length ? () => setHistory(current => current.slice(0, -1)) : undefined,
     next: (id: string) => setHistory(current => [...current, id]),
   }

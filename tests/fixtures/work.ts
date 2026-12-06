@@ -80,7 +80,7 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
     const payload = request.headers().authorization?.split('.')[1]
     expect(payload && JSON.parse(Buffer.from(payload, 'base64url').toString()).sub).toBe(userId)
 
-    if (request.method() === 'GET') {
+    if (request.method() === 'GET' || request.method() === 'HEAD') {
       state.reads.push({ name, query: searchParams })
       if (state.failNextRead && name === 'brands') {
         state.failNextRead = false
@@ -109,6 +109,10 @@ export async function mockWork(page: Page, userId: string, roles: () => string[]
       }))
       if (filters.order === 'version.desc') filtered.sort((a, b) =>
         Number('version' in b ? b.version : 0) - Number('version' in a ? a.version : 0))
+      if (request.method() === 'HEAD') {
+        const range = filtered.length ? `0-${filtered.length - 1}/${filtered.length}` : '*/0'
+        return route.fulfill({ headers: { 'content-range': range, 'access-control-expose-headers': 'content-range' } })
+      }
       const limit = Number(filters.limit ?? filtered.length)
       return route.fulfill({ json: filtered.slice(0, limit) })
     }
