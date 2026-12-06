@@ -78,6 +78,24 @@
 - The focused frontend check confirmed rejection of the original URL and acceptance of the valid test link. The server remains stricter for some browser-parseable URLs, including port zero. The frontend handles the server's validation error and allows correction without advancing the email.
 - Dual-role Check currently requires a separate Builder. Alternative copy reviewers and replacement of disabled contributors whose duties already produced evidence await policy decisions. The existing fail-closed rules remain in effect.
 
+## Sprint 4 feature completion review
+
+- The dashboard now applies stage and status filters on the current scoped email query and resets its cursor on filter changes. It shows exact visible, in-progress, awaiting-review and on-hold counts using authenticated PostgREST HEAD requests with the same scope. Existing live workflow handoffs and deadlines remain visible, and scope rechecks refresh both rows and counts. Email details and paginated history use the existing Sprint 3 contract. [Dashboard](../src/features/work/Records.tsx) · [Workflow contract](SPRINT_3_BACKEND_CONTRACT.md)
+- Disposable local Supabase Auth and PostgREST verification covered two Strategists, assigned staff and an unassigned employee. It confirmed anonymous count denial, cross-scope zero counts, combined filters, actionable and waiting rows, and row/count eviction after reassignment on the original staff token. Synthetic fixtures were cleaned up. The isolated PostgREST CI test repeats filtered count denial and same-token revocation. [API tests](../supabase/tests/sprint_2_backend.test.cjs)
+- Lint, typecheck, production build, 8 unit tests and 29 mocked browser tests passed locally. The new browser case covers filtering, paging reset, mobile layout and refreshed counts after reassignment. Independent integration review remains required before feature freeze. [Browser tests](../tests/auth.spec.ts)
+
+| Stories | Sprint 4 evidence or remaining dependency |
+|---|---|
+| US-01–02 | Existing conditional Sprint 1 development acceptance. Hosted identity, email and operational gates remain open. |
+| US-03, US-13, US-17 | Scoped dashboard, stage, next action, deadlines and combined filters verified in isolated local Auth/PostgREST and browser checks. |
+| US-04–07 | Existing Sprint 2 development acceptance covers managed records, drafts and scoped assignments. |
+| US-08–12, US-14–15, US-19 | Existing Sprint 3 development acceptance covers production workflow, handoff and immutable history. Dual-role Check, alternative copy review and recovery for disabled contributors with recorded evidence remain deferred. |
+| US-16 | T08 blocked by the D09 attachment-policy decision. File types, size, retention, cleanup and download rules require approval before the private Storage contract or real upload/download tests. |
+| US-18 | Search under T09 awaits D02 approval of campaign/flow and email search semantics. |
+| US-20 | T10 awaits D01 manager scope and D03 archive lifecycle approval. Existing ordinary visibility still applies to deployed work. |
+
+Sprint 5 readiness and feature freeze depend on approving and integrating the remaining features or recording stakeholder-approved release deferrals, followed by independent integration acceptance. Hosted release gates remain open.
+
 ## Historical Sprint 1 implementation and verification
 
 - Reviewed T01–T02, US/AC-01–03, the applicable security tests, and the architecture, database, permissions and deployment contracts. At the initial review, identity and coexistence approvals were pending. The acceptance and migration records above supersede that baseline.
@@ -109,12 +127,12 @@
 
 ## Blockers and risks
 
-- Sprint 3 is accepted for development. Live scoped dashboard evidence remains pending. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
+- Sprint 3 is accepted for development. Sprint 4 adds isolated live scoped dashboard evidence. Hosted staging, transactional email, operational acceptance and the remaining D09 release decisions remain open. The decision register tracks separately deferred workflow scope.
 
 ## Next steps and sprint
 
 - For the hosted release gate, verify the private repository destination, restricted staging access, operational approvals and SMTP before a hosted smoke test.
-- Sprint 4 implementation was outside this acceptance review. Carry the documented policy and hosted release gates forward.
+- Resolve D01/D02/D03 and the D09 attachment policy, or record stakeholder-approved scope deferrals, before independent Sprint 4 acceptance and feature freeze.
 
 ## Sprint history
 
@@ -124,4 +142,5 @@
 | 1 | Conditionally accepted for development | [Isolated acceptance evidence](https://github.com/ProjectsforIIT/CCC181/actions/runs/47333989601/artifacts/15840666591) | Scoped dashboard evidence and hosted release acceptance |
 | 2 | T03/T04 backend and frontend implemented, with isolated backend and mocked frontend checks passed | [Backend PR #28](https://github.com/ProjectsforIIT/CCC181/pull/28) | Live scoped dashboard and hosted release evidence |
 | 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
-| 4–6 | Pending | — | See backlog dependencies |
+| 4 | Dashboard filters and counts ready for independent review | [Sprint 4 review](#sprint-4-feature-completion-review) | Attachment, search and archive approvals; independent integration acceptance |
+| 5–6 | Pending | — | See backlog dependencies |
