@@ -27,7 +27,7 @@ All contribute to tests/documentation; redistribute according to actual availabi
 | T09 | 4 | Dashboard, search/filter, detail/history US03/13/17–19 | B | Accepted for development | Scoped filters, counts, literal search, UUID paging and flow navigation verified. Independent development acceptance is recorded in HANDOFF. |
 | T10 | 4 | Completed/archive view US20 | B/A | Accepted for development | D01/D03 approved. Isolated API and mocked frontend tests cover scoped visibility, version conflicts, retained history, and restore to completed. |
 | T11 | 5 | Full functional/security/integration/UAT, fixes | All | APPROVED for isolated internal validation at dbcbb34. Cross-tab and logical recovery passed. Stakeholder UAT and hosted release gates remain open. | [Test report and verdicts](TEST_REPORT.md) |
-| T12 | 6 | Backup/restore, production config, release docs, smoke | All | Backlog | Authorized release gates |
+| T12 | 6 | Backup/restore, production config, release docs, smoke | All | Staging backend released through migration 11. Pre-UAT rehearsal prepared. | Verify the protected Pages app build and run the approved hosted rehearsal. Scheduled cleanup, hosted-source recovery, stakeholder UAT and production approval remain pending. [Deployment evidence](DEPLOYMENT.md#current-sprint-6-evidence) · [Rehearsal](PRE_UAT_REHEARSAL.md) |
 
 ## Delivery and handover dependencies
 
