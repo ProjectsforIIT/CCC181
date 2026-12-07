@@ -1,0 +1,96 @@
+name: Release reactivation and invitation delivery to synthetic staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Full reviewed main SHA explicitly authorized for staging
+        required: true
+      backup_fingerprint:
+        description: Approved recovery custodian OpenPGP fingerprint
+        required: true
+
+      storage_backup_reference:
+        description: Approved encrypted object-byte backup reference if staging Storage is nonempty
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: supabase-disposable-db-preflight
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: supabase-disposable
+    timeout-minutes: 15
+    steps:
+      - name: Require independent environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable" |
+            jq -e '.can_admins_bypass == false and .deployment_branch_policy.custom_branch_policies and
+              any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review and (.reviewers | length > 0))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable/deployment-branch-policies" |
+            jq -e '[.branch_policies[].name] == ["main"]' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg actor "$GITHUB_ACTOR" --arg trigger "$GITHUB_TRIGGERING_ACTOR" '
+              any(.[]; .state == "approved" and .user.login != $actor and .user.login != $trigger and
+                any(.environments[]; .name == "supabase-disposable"))' >/dev/null
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Supabase CLI
+        run: npm install --prefix "$RUNNER_TEMP/jh-supabase-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
+      - name: Require existing staging deployment binding
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+        run: test -n "$SUPABASE_ACCESS_TOKEN"
+
+      - name: Verify nine migrations and retain an encrypted database backup
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          BACKUP_FINGERPRINT: ${{ inputs.backup_fingerprint }}
+          STAGING_BACKUP_PUBLIC_KEY: ${{ vars.STAGING_BACKUP_PUBLIC_KEY }}
+          STAGING_RELEASE_ACTION: backup
+          STAGING_STORAGE_BACKUP_REFERENCE: ${{ inputs.storage_backup_reference }}
+          DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+          DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
+        run: python3 -B supabase/tests/staging_reactivation_release.py
+      - name: Retain encrypted backup before mutation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: encrypted-staging-reactivation-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging-backup/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Apply the single reviewed migration and verify ten versions
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          STAGING_RELEASE_ACTION: apply
+          DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
+          DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
+        run: python3 -B supabase/tests/staging_reactivation_release.py
+
+      - name: Deploy only identity-lifecycle after database verification
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_HOME: ${{ runner.temp }}/staging-reactivation-edge
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/jh-supabase-cli/node_modules/.bin/supabase"
+          test "$("$cli" --version)" = 3.5.0
+          "$cli" functions deploy identity-lifecycle --remote=lrqqronkzseghtidunhc \
+            --no-verify-jwt --use-api --yes --output-format json \
+            >"$RUNNER_TEMP/staging-edge-deploy.log" 2>&1 || {
+              python3 -B supabase/tests/staging_edge_diagnostics.py classify
+              exit 1
+            }
+          echo "Deployed identity-lifecycle to synthetic staging."

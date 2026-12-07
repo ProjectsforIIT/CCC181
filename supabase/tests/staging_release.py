@@ -20,7 +20,7 @@ def run(args, *, env=None, data=None):
     return process.stdout
 
 
-def backup():
+def backup(*, name="staging-m1.sql.gpg", storage_objects=0, include_work=False):
     fingerprint = os.environ["BACKUP_FINGERPRINT"].upper()
     if not re.fullmatch(r"[0-9A-F]{40}", fingerprint):
         raise VerificationError("An approved recovery recipient fingerprint is required.")
@@ -29,9 +29,9 @@ def backup():
     home.mkdir(mode=0o700)
     gpg = ["gpg", "--batch", "--homedir", str(home)]
     run(gpg + ["--import"], data=os.environ["STAGING_BACKUP_PUBLIC_KEY"].encode())
-    encrypted = BACKUP / "staging-m1.sql.gpg"
+    encrypted = BACKUP / name
     with database() as (pg, _):
-        # The staging preflight has verified there are no Storage buckets or object bytes to export.
+        # The caller verifies the staging inventory and arranges any separate object-byte export.
         dump_env = dict(pg, PGOPTIONS="-c default_transaction_read_only=on")
         container = ["docker", "run", "--rm", "--network", "host",
                      "--mount", f"type=bind,source={pg['PGSSLROOTCERT']},target=/staging-ca.pem,readonly"]
@@ -41,13 +41,14 @@ def backup():
                 container += ["--env", name]
         sql = run(container + ["postgres:17.12-bookworm", "pg_dump", "--no-owner",
                               "--schema=public", "--schema=identity_private", "--schema=auth",
-                              "--schema=storage", "--schema=supabase_migrations"], env=dump_env)
+                              "--schema=storage", "--schema=supabase_migrations",
+                              *(["--schema=work_private"] if include_work else [])], env=dump_env)
         if not all(marker in sql for marker in (b"CREATE TABLE public.profiles", b"CREATE TABLE auth.users",
                                                 b"CREATE TABLE storage.objects", b"20261203150712")):
             raise VerificationError("Backup is missing expected baseline records.")
         run(gpg + ["--trust-model", "always", "--recipient", fingerprint,
                    "--output", str(encrypted), "--encrypt"], data=sql)
-    evidence = {"target": REF, "commit": os.environ["GITHUB_SHA"], "storage_objects": 0,
+    evidence = {"target": REF, "commit": os.environ["GITHUB_SHA"], "storage_objects": storage_objects,
                 "recipient_fingerprint": fingerprint, "encrypted_sha256": hashlib.sha256(encrypted.read_bytes()).hexdigest()}
     (BACKUP / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
