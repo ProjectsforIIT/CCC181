@@ -156,6 +156,12 @@ export function identityHandler(services: IdentityServices, redirect: URL) {
         await services.rpc('identity_cancel_invitation', { ...identity, p_id: member(body, 'invitationId', uuid) })
         return response(200, { changed: true })
       }
+      if (action === 'remove_invitation') {
+        const changed = await services.rpc<boolean>('identity_remove_invitation', {
+          ...identity, p_id: member(body, 'invitationId', uuid),
+        })
+        return response(200, { changed })
+      }
       if (action === 'list_invitations') {
         const invitations = await services.rpc<object[]>('identity_list_invitations', identity)
         return response(200, { invitations })

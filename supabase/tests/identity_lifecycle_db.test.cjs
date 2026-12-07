@@ -371,6 +371,75 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
     assert.deepEqual(audit, [{ actor_id: admin, target_id: staff }])
   })
 
+  await t.test('removed cancelled invitations retain inactive identities and reject every old path', async () => {
+    await apply(db, '20261207130000_remove_cancelled_invitations.sql')
+    const reserve = async (email, token, id = null) => (await db.query(
+      "select public.identity_reserve_invitation($1,$2,$3,'Synthetic employee',$4,$5) as invite",
+      [admin, session, email, digest(token), id],
+    )).rows[0].invite
+    const remove = (id, actor = admin, actorSession = session) => db.query(
+      'select public.identity_remove_invitation($1,$2,$3) as changed', [actor, actorSession, id],
+    )
+    const cancel = id => db.query('select public.identity_cancel_invitation($1,$2,$3)', [admin, session, id])
+    const finish = (invite, uid, proof) => db.query(
+      'select public.identity_finish_invitation($1,$2,$3,$4,$5,$6)',
+      [admin, session, invite.id, invite.generation, uid, digest(proof)],
+    )
+    const listIds = async () => (await db.query(
+      'select public.identity_list_invitations($1,$2) as invitations', [admin, session],
+    )).rows[0].invitations.map(invite => invite.id)
+
+    const wrong = '10000000-0000-4000-8000-000000000006'
+    const wrongSession = '30000000-0000-4000-8000-000000000008'
+    const invite = await reserve('tyop@example.test', '4')
+    await db.query("insert into auth.users values ($1,'tyop@example.test',$2,now())",
+      [wrong, { jh_employee_invite: invite.id }])
+    await db.query("insert into auth.sessions values ($1,$2,null,'aal1',null)", [wrongSession, wrong])
+    await finish(invite, wrong, '5')
+    assert.equal((await remove(invite.id)).rows[0].changed, false)
+    await cancel(invite.id)
+    assert.ok((await listIds()).includes(invite.id))
+    await assert.rejects(remove(invite.id, admin, lowSession), { code: '42501' })
+    await assert.rejects(remove(invite.id, wrong, wrongSession), { code: '42501' })
+    await assert.rejects(asRole(db, 'authenticated', () => remove(invite.id)), { code: '42501' })
+    const accepted = await db.query("select id from identity_private.invitations where state='accepted'")
+    assert.equal((await remove(accepted.rows[0].id)).rows[0].changed, false)
+    assert.equal((await remove(invite.id)).rows[0].changed, true)
+    assert.equal((await remove(invite.id)).rows[0].changed, false)
+    assert.ok(!(await listIds()).includes(invite.id))
+    await assert.rejects(reserve(null, '6', invite.id), { code: '23514' })
+    await assert.rejects(reserve('tyop@example.test', '6'), { code: '23505' })
+    const status = await db.query('select public.identity_invitation_status($1,$2) as status', [digest('4'), digest('5')])
+    assert.equal(status.rows[0].status, null)
+    await assert.rejects(db.query('select public.identity_accept_invitation($1,$2,$3)',
+      [digest('4'), digest('5'), wrong]), { code: '42501' })
+    const retained = await db.query(`
+      select p.active, i.removed_at is not null as removed, i.provider_digest
+      from identity_private.invitations i join auth.users u on u.id=i.user_id
+      join public.profiles p on p.id=u.id where i.id=$1
+    `, [invite.id])
+    assert.deepEqual(retained.rows, [{ active: false, removed: true, provider_digest: null }])
+    assert.deepEqual(await roles(db, wrong, wrongSession), { roles: [], visible: [] })
+    assert.equal((await change(db, 'reactivate', wrong)).rows[0].changed, false)
+    const audit = await db.query(
+      "select actor_id from identity_private.identity_audit where action='invite_removed' and invitation_id=$1", [invite.id])
+    assert.deepEqual(audit.rows, [{ actor_id: admin }])
+
+    const abandoned = await reserve('abandoned@example.test', '7')
+    await cancel(abandoned.id)
+    assert.equal((await remove(abandoned.id)).rows[0].changed, true)
+    // A provider user created after cancellation cannot finish a stale in-flight reservation.
+    const late = '10000000-0000-4000-8000-000000000007'
+    await db.query("insert into auth.users values ($1,'abandoned@example.test',$2,null)",
+      [late, { jh_employee_invite: abandoned.id }])
+    await assert.rejects(finish(abandoned, late, '8'), { code: '23514' })
+    assert.deepEqual((await db.query('select id from public.profiles where id=$1', [late])).rows, [])
+    const corrected = await reserve('typo@example.test', '9')
+    assert.notEqual(corrected.id, invite.id)
+    assert.equal(corrected.userId, null)
+    assert.ok((await listIds()).includes(corrected.id))
+  })
+
   await t.test('approved recovery audits the replacement and invalidates all prior sessions', async () => {
     await assert.rejects(operator(db, 'recover', admin, factor), { code: '23514' })
     await assert.rejects(operator(db, 'recover', admin, backupFactor), { code: '42501' })
