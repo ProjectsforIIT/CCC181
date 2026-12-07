@@ -24,7 +24,7 @@ export class IdentityError extends Error {
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const opaque = /^[A-Za-z0-9_-]{32,256}$/
-const accountActions = ['deactivate', 'grant_strategist', 'revoke_strategist']
+const accountActions = ['deactivate', 'reactivate', 'grant_strategist', 'revoke_strategist']
 
 function member(body: Record<string, unknown>, name: string, pattern: RegExp) {
   const value = body[name]

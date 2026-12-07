@@ -41,6 +41,18 @@ Only the trusted database owner can call `identity_private.operator_admin(action
 
 During an upgrade, existing Admins without a factor binding keep their role but lose privileged access until independently approved recovery establishes a binding. Rehearse this path and verify a working operator connection before rollout. No factor is automatically approved. If Auth removes an approved factor, its live binding is lost and privilege is denied. Its prior audit attribution is retained. A different provider-verified factor at AAL2 cannot restore Admin access without operator approval.
 
+## Employee reactivation frontend contract
+
+Deactivation retains Admin and Strategist grants, brand ownership, email assignments and historical attribution. These grants and assignments would otherwise become usable again when the profile became active. The additive UAT migration blocks reactivation while any such grant, ownership or assignment remains. It preserves them for a separately approved decision and retains immutable historical attribution.
+
+Send `POST /functions/v1/identity-lifecycle` with the current Admin bearer and body `{"action":"reactivate","userId":"<Auth UUID>"}`. The database rechecks the live, active Admin's AAL2 session against the operator-approved factor. The target must have a confirmed Auth email, an inactive profile and a recorded deactivation as the latest account status transition. A non-accepted invitation matching the target UUID or email blocks reactivation. A retained Admin grant is ineligible for this operation.
+
+- `200 {"changed":true}` activates the profile, deletes all target Auth sessions and records `account_reactivated` with actor and target in the same transaction. Session-linked refresh tokens cascade on deletion. Require a fresh employee sign-in and reload the account directory.
+- `200 {"changed":false}` means the account was ineligible or unchanged. Reload the directory and show a neutral message. The directory's inactive flag alone cannot establish eligibility. Leave grants and assignments for separately authorized operations.
+- `401` or `403` means authentication or Admin verification is required. A malformed UUID receives `400`. Reuse the existing account action error handling.
+
+Deploy the additive database migration before exposing this Edge action or a frontend control. The historical migration replay and staging manifests retain their previously approved scope.
+
 ## Operational acceptance and validation
 
 - Open gates include the named operator and approver, identity verification, credential and recovery custody, approved sender and mail transport, staging and production domains, and exact Auth redirects. The delivery adapter contract is server-to-server HTTPS JSON `{ template: "employee-invite", email, url }` with a server-held bearer secret. Its operational identity and actual delivery are pending. The Edge Function requires `IDENTITY_INVITE_REDIRECT_URL`, `IDENTITY_INVITE_DELIVERY_URL`, and `IDENTITY_INVITE_DELIVERY_KEY`; Supabase supplies the server and anonymous credentials. Keep service keys strictly inside the function. Configure this function's gateway JWT setting for anonymous invitation acceptance only when separately authorizing deployment; the implementation independently verifies all Admin calls.
