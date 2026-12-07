@@ -43,21 +43,60 @@ def inventory():
 
 def classify():
     log = (Path(os.environ["RUNNER_TEMP"]) / "staging-edge-deploy.log").read_text(errors="replace")
-    checks = (
-        (r"AccessTokenRequiredError|access token not provided", "Management credential missing"),
-        (r"(?i)status(?: code)?[\s\":=]+401\b|\b401 unauthorized\b", "HTTP 401 authentication failure"),
-        (r"(?i)status(?: code)?[\s\":=]+403\b|\b403 forbidden\b", "HTTP 403 access denied"),
-        (r"(?i)status(?: code)?[\s\":=]+404\b", "HTTP 404 remote resource unavailable"),
-        (r"(?i)unknown (?:flag|option)|unrecognized (?:flag|option)", "CLI rejected an option"),
-        (r"(?i)cannot connect to (?:the )?docker daemon", "Docker daemon unavailable"),
-        (r"(?i)failed to (?:bundle|build)|bundle generation failed", "Function bundling failed"),
+    # The CLI message can include raw Management API response bodies.
+    # Print only reviewed codes and bounded facts extracted from that message.
+    codes = {
+        "HostedMutationConsentRequiredError": "Check that CLI consent follows independent approval.",
+        "AccessTokenRequiredError": "Check the protected staging token binding.",
+        "LinkBranchNotLinkedError": "Check the explicit staging project ref.",
+        "FunctionsDeployFailedError": "Check the API status or bundle details below.",
+        "FunctionsApiStatusError": "Check the staging Management API status below.",
+        "FunctionsApiTransportError": "Check Management API network connectivity.",
+        "FunctionDeployError": "Check the selected function entrypoint and configuration.",
+        "FunctionImportMapSyntaxError": "Check the selected function import map.",
+        "NoFunctionsToDeployError": "Check function discovery in the reviewed checkout.",
+    }
+    messages = []
+    reported = set()
+    for line in log.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        error = event.get("error") if isinstance(event, dict) else None
+        if not isinstance(error, dict):
+            continue
+        code = error.get("code")
+        if isinstance(code, str) and code in codes and code not in reported:
+            print(f"CLI diagnostic {code}. {codes[code]}")
+            reported.add(code)
+        if isinstance(error.get("message"), str):
+            messages.append(error["message"])
+
+    details = "\n".join(messages) if messages else log
+    status = re.search(
+        r"(?i)(?:unexpected (?:create|update|deploy|bulk update) function status|status(?: code)?)[\s\":=]+([45]\d{2})\b",
+        details,
     )
-    for pattern, label in checks:
-        if re.search(pattern, log):
-            print(f"Sanitized deployment diagnostic: {label}.")
-            break
-    else:
-        print("Deployment error did not match a reviewed diagnostic. Raw output withheld.")
+    if status:
+        number = status[1]
+        advice = {
+            "401": "Check token validity and expiry.",
+            "403": "Confirm edge_functions_write on the staging project.",
+            "404": "Verify the staging ref and hosted function inventory.",
+            "429": "Check provider limits before retrying.",
+        }.get(number, "Inspect the project function state before retrying.")
+        print(f"Management API HTTP {number}. {advice}")
+    if re.search(r"(?i)failed to (?:bundle|build)|bundle generation failed|worker bundle", details):
+        print("Server-side bundling failed. Check local imports and pinned npm dependencies.")
+    for file, line in sorted(set(re.findall(
+        r"(?:identity-lifecycle|email-attachments)/(index\.ts|handler\.ts):(\d{1,5})\b", details
+    ))):
+        print(f"Function source location: {file}:{line}.")
+    if not reported and not status:
+        print("No reviewed structured error code or HTTP status was available. Raw output withheld.")
 
 
 if __name__ == "__main__":
