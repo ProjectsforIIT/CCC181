@@ -28,11 +28,11 @@ function AuthCard({ title, branded = false, description, children }: {
     return (
       <main className="grid min-h-dvh place-items-center px-4 py-8 sm:px-6">
         <section aria-labelledby="invitation-title"
-          className="w-full max-w-md rounded-2xl border border-line border-t-4 border-t-accent bg-white p-6 shadow-sm sm:p-8">
-          <header className="mb-6 space-y-2">
+          className="w-full max-w-md rounded-xl border border-line bg-white p-6 sm:p-8">
+          <header className="mb-6">
             <p className="text-sm font-semibold text-accent">JH Studios</p>
-            <h1 id="invitation-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-            {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
+            <h1 id="invitation-title" className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+            {description && <p className="mt-2 text-sm leading-relaxed text-muted">{description}</p>}
           </header>
           <div className="space-y-4">{children}</div>
           <div className="mt-6 border-t border-line pt-5 text-center">
@@ -165,14 +165,14 @@ export function LifecycleCallback({ client, callback, kind }: {
   return (
     <AuthCard
       branded={invitation}
-      title={invitation ? (verifiedSession ? 'Set up your password' : 'Accept your invitation') : 'Choose a new password'}
+      title={invitation ? (verifiedSession ? 'Set up your password' : 'Welcome to your workspace') : 'Choose a new password'}
       description={invitation ? (verifiedSession
         ? 'Choose a unique password and enter it twice to finish setting up your account.'
-        : ready ? 'Accept your invitation to set a password for your JH Studios workspace.' : undefined)
+        : ready ? 'Accept your invitation, then set a password to access your JH Studios workspace.' : undefined)
         : undefined}
     >
       {ready && <Button className={invitation ? 'w-full' : undefined} type="button" onClick={() => void verifyLink()}>
-        {invitation ? 'Accept invitation' : 'Verify recovery link'}
+        {invitation ? 'Accept Invitation' : 'Verify recovery link'}
       </Button>}
       {missingLink && (invitation
         ? <InvitationNotice tone="error">This invitation link is missing, invalid, or expired. Ask an administrator for a new link.</InvitationNotice>

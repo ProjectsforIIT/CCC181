@@ -458,18 +458,30 @@ test('invitation secrets are scrubbed and one explicit acceptance permits passwo
   await expect(page.getByLabel('New password')).toHaveCount(0)
 })
 
-test('invitation onboarding is branded and fits a narrow viewport', async ({ page }) => {
+test('invitation onboarding is centered and branded on desktop and mobile', async ({ page }) => {
   const mock = await mockSupabase(page)
-  await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(inviteLink)
 
-  const card = page.getByRole('region', { name: 'Accept your invitation' })
-  const accept = card.getByRole('button', { name: 'Accept invitation' })
+  const card = page.getByRole('region', { name: 'Welcome to your workspace' })
+  const accept = card.getByRole('button', { name: 'Accept Invitation', exact: true })
+  const signIn = card.getByRole('link', { name: 'Back to sign in' })
   await expect(card.getByText('JH Studios', { exact: true })).toBeVisible()
-  await expect(card.getByText('Accept your invitation to set a password for your JH Studios workspace.')).toBeVisible()
-  await expect(card.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login')
+  await expect(card.getByText('Accept your invitation, then set a password to access your JH Studios workspace.')).toBeVisible()
+  await expect(signIn).toHaveAttribute('href', '/login')
   await expect(accept).toHaveCSS('background-color', 'rgb(23, 97, 63)')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await expect(accept).toHaveCSS('justify-content', 'center')
+  await expect(accept.locator('svg')).toHaveCount(0)
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 700 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const cardBox = (await card.boundingBox())!
+    const buttonBox = (await accept.boundingBox())!
+    const linkBox = (await signIn.boundingBox())!
+    expect(cardBox.x + cardBox.width / 2).toBeCloseTo(width / 2)
+    expect(linkBox.y).toBeGreaterThan(buttonBox.y + buttonBox.height)
+    expect(buttonBox.width).toBe(await accept.evaluate(element => element.parentElement?.clientWidth))
+  }
 
   let release!: () => void
   mock.invitationGate = new Promise<void>(resolve => { release = resolve })
