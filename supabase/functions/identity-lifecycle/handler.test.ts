@@ -25,6 +25,7 @@ function fixture(overrides: Partial<IdentityServices> = {}) {
         identity_invitation_status: { userId: staffId, accepted: false },
         identity_accept_invitation: true,
         identity_change_account: true,
+        identity_remove_invitation: true,
         identity_list_accounts: [],
       }
       return data[name] as T
@@ -78,6 +79,22 @@ test('reactivation requires Admin verification and delegates only the validated 
   })
   assert.equal((await denied.request(body, 'aal1')).status, 403)
   assert.deepEqual(denied.calls, [])
+})
+
+test('cancelled invitation removal delegates only the verified Admin and invitation UUID', async () => {
+  const { calls, request } = fixture()
+  const body = { action: 'remove_invitation', invitationId: inviteId, actor: staffId }
+  assert.equal((await request(body)).status, 401)
+  assert.equal((await request({ ...body, invitationId: 'invalid' }, 'verified')).status, 400)
+  assert.deepEqual(await (await request(body, 'verified')).json(), { changed: true })
+  assert.deepEqual(calls, [['identity_remove_invitation', {
+    p_actor: actor, p_session: sessionId, p_id: inviteId,
+  }]])
+  const denied = fixture({ async verifyAdminToken() { throw new IdentityError(403, 'admin_aal2_required') } })
+  assert.equal((await denied.request(body, 'aal1')).status, 403)
+  assert.deepEqual(denied.calls, [])
+  const unchanged = fixture({ async rpc<T>() { return false as T } })
+  assert.deepEqual(await (await unchanged.request(body, 'verified')).json(), { changed: false })
 })
 
 test('account directory pagination uses the verified actor and an optional UUID cursor', async () => {

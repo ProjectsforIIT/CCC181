@@ -41,6 +41,22 @@ Only the trusted database owner can call `identity_private.operator_admin(action
 
 During an upgrade, existing Admins without a factor binding keep their role but lose privileged access until independently approved recovery establishes a binding. Rehearse this path and verify a working operator connection before rollout. No factor is automatically approved. If Auth removes an approved factor, its live binding is lost and privilege is denied. Its prior audit attribution is retained. A different provider-verified factor at AAL2 cannot restore Admin access without operator approval.
 
+## Removing cancelled invitations
+
+Send `POST /functions/v1/identity-lifecycle` with the current Admin bearer and body `{"action":"remove_invitation","invitationId":"<invitation UUID>"}`. Show the action only on cancelled rows and ask for confirmation. Reuse the existing Admin AAL2 and account action error handling. The database rechecks that the operator has a live Admin AAL2 session tied to an operator-approved factor.
+
+- `200 {"changed":true}` hides the cancelled invitation from the invitation directory, invalidates its stored provider proof and records `invite_removed` with the actor and invitation UUID. Refresh the list.
+- `200 {"changed":false}` means the row was missing, already removed or ineligible. Show neutral feedback and refresh the list.
+- `401` or `403` means authentication or authorization is required. Malformed invitation UUIDs receive `400`.
+
+The removed invitation retains its cancelled state, original email reservation and audit references. Resending or accepting it is blocked. Use **Invite an employee** with the corrected address to start a distinct invitation. The corrected address must satisfy the existing uniqueness and Auth checks. Removal does not free the original address for reuse.
+
+### Inactive or incomplete Auth provisioning
+
+An invitation may leave an Auth user with an inactive profile if cancelled after preparation. Cancellation during a provisioning lease can also leave a provider identity without a profile, including when the provider creates it after removal. In disposable PostgreSQL tests, both shapes stayed unable to complete onboarding through the removed invitation. The bound inactive profile had no live workspace access, and reactivation remained ineligible. Removal preserves all Auth users and profiles. Deploying it does not confer permission to clean up those records.
+
+For a separate operator review, inspect the retained invitation's `user_id` and lookup by trusted provider metadata and normalized email using `identity_private.invite_auth_user(invitation_id, email)`. Compare the UUID, active flag, system roles, assignments, ownership and audit references in a read-only review. Treat missing or inactive profiles as candidates for investigation only. Reuse or physical deletion of an original identity requires separate approval and reference checks. Keep active accounts and work records protected, and keep provisioning within the normal verified invitation flow. Do not manually confirm or activate an orphan to clear a reservation.
+
 ## Employee reactivation frontend contract
 
 Deactivation retains Admin and Strategist grants, brand ownership, email assignments and historical attribution. These grants and assignments would otherwise become usable again when the profile became active. The additive UAT migration blocks reactivation while any such grant, ownership or assignment remains. It preserves them for a separately approved decision and retains immutable historical attribution.
