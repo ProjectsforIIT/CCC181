@@ -3,10 +3,14 @@ name: Deploy reviewed Edge Functions to synthetic staging
 on:
   workflow_dispatch:
     inputs:
-      diagnose_only:
-        description: Inspect staged function inventory using read-only Management API requests
-        type: boolean
-        default: true
+      mode:
+        description: Inspect staging read-only or deploy the reviewed functions
+        type: choice
+        required: true
+        default: diagnostics
+        options:
+          - diagnostics
+          - deploy
       approved_sha:
         description: Full reviewed main SHA explicitly authorized for staging
         required: true
@@ -26,6 +30,18 @@ jobs:
     environment: supabase-disposable
     timeout-minutes: 12
     steps:
+      - name: Validate and log selected mode
+        id: mode
+        env:
+          SELECTED_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          case "$SELECTED_MODE" in
+            diagnostics|deploy) ;;
+            *) echo "Invalid workflow mode. Select diagnostics or deploy."; exit 1 ;;
+          esac
+          printf 'Selected staging Edge mode: %s\n' "$SELECTED_MODE"
+          printf 'selected=%s\n' "$SELECTED_MODE" >> "$GITHUB_OUTPUT"
       - name: Require independent environment approval
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,7 +60,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Inspect staged function inventory
-        if: ${{ inputs.diagnose_only }}
+        if: ${{ steps.mode.outputs.selected == 'diagnostics' }}
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
@@ -53,10 +69,10 @@ jobs:
           test "$APPROVED_SHA" = "$GITHUB_SHA"
           python3 -B supabase/tests/staging_edge_diagnostics.py inventory
       - name: Install pinned Supabase CLI
-        if: ${{ !inputs.diagnose_only }}
+        if: ${{ steps.mode.outputs.selected == 'deploy' }}
         run: npm install --prefix "$RUNNER_TEMP/jh-supabase-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
       - name: Validate exact SHA and staging employee session
-        if: ${{ !inputs.diagnose_only }}
+        if: ${{ steps.mode.outputs.selected == 'deploy' }}
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
@@ -69,7 +85,7 @@ jobs:
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing staging deployment credential"; exit 1; }
           python3 -B supabase/tests/staging_edge_smoke.py employee
       - name: Deploy only reviewed staging functions
-        if: ${{ !inputs.diagnose_only }}
+        if: ${{ steps.mode.outputs.selected == 'deploy' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_HOME: ${{ runner.temp }}/staging-edge-cli
@@ -89,7 +105,7 @@ jobs:
             printf 'Deployed %s to synthetic staging.\n' "$function"
           done
       - name: Check anonymous and ordinary employee denials
-        if: ${{ !inputs.diagnose_only }}
+        if: ${{ steps.mode.outputs.selected == 'deploy' }}
         env:
           DISPOSABLE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DISPOSABLE_SUPABASE_PUBLISHABLE_KEY }}
           SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMPLOYEE_EMAIL }}
