@@ -19,11 +19,11 @@
 
 ## Role-based execution checklist
 
-Record each row as Pass, Fail, Blocked or Pending with UTC time, exact SHA, target, fixture alias, expected and actual outcome, and a sanitized evidence reference. Current actual outcome for each row is **Pending**. Record identifiers and status codes only where useful. Keep credentials, links, OTPs, tokens, signed URLs and private mailbox contents out of evidence.
+Record each row as Pass, Fail, Blocked or Pending with UTC time, exact SHA, target, fixture alias, expected and actual outcome, and a sanitized evidence reference. The first row has partial operator evidence. Other rows remain **Pending**. [December 8 entry evidence](DEPLOYMENT.md#pre-uat-entry-verification-at-main-4d58908) Record identifiers and status codes only where useful. Keep credentials, links, OTPs, tokens, signed URLs and private mailbox contents out of evidence.
 
 | Actor | Steps and expected outcome |
 | --- | --- |
-| Anonymous / Access-approved tester | Anonymous access to staging URLs is denied. Approved Access login reaches the app sign-in screen. Anonymous Supabase requests cannot list accounts, read protected work, access Storage or invoke cleanup. |
+| Anonymous / Access-approved tester | Anonymous access to staging URLs is denied. Approved Access login reaches the app sign-in screen. Anonymous Supabase requests cannot list accounts, read protected work, access Storage or invoke cleanup. **Actual:** Operator observed Access challenges and working app sign-in on December 8 PHT. Anonymous Supabase denials remain pending for this run. |
 | Admin / employee | Ordinary employee and Admin AAL1 cannot perform account administration; approved TOTP produces live AAL2 and opens Accounts. In a separate session, repeat with an expired or rejected challenge and verify no action occurs. |
 | Admin / invite recipient | Invite the onboarding alias and verify Gmail delivery and the exact protected invite origin. Accept a valid link, set a password and sign in to an empty scoped dashboard. Reuse the link in a fresh browser profile and confirm denial. While signed into another test account, open an invitation or recovery link and verify the correct identity is bound before any change. |
 | Admin / cancelled invite recipient | Cancel then Remove a separate invitation. Confirm Remove appears only for cancelled entries, the list refreshes, and a repeated request is unchanged. Confirm resend and acceptance with its old link are denied and a new invitation can go to the corrected address. If a naturally expired link is available, verify its error and return to sign-in. |
