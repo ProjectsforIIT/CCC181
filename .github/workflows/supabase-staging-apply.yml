@@ -6,10 +6,6 @@ on:
       approved_sha:
         description: Full reviewed main SHA explicitly authorized for staging
         required: true
-      single_operator_exception:
-        description: Use the owner's one-run synthetic staging exception
-        type: boolean
-        default: false
       backup_fingerprint:
         description: Approved recovery custodian OpenPGP fingerprint
         required: true
@@ -29,34 +25,20 @@ jobs:
     environment: supabase-disposable
     timeout-minutes: 15
     steps:
-      - name: Verify environment approval or the owner-approved staging exception
+      - name: Require independent environment approval
         env:
           GH_TOKEN: ${{ github.token }}
-          APPROVED_SHA: ${{ inputs.approved_sha }}
-          SINGLE_OPERATOR_EXCEPTION: ${{ inputs.single_operator_exception }}
-          STAGING_ONE_RUN_APPROVAL: ${{ vars.STAGING_ONE_RUN_APPROVAL }}
         run: |
           set -euo pipefail
-          test "$APPROVED_SHA" = "$GITHUB_SHA"
-          policy="$(gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable")"
-          jq -e '.deployment_branch_policy.custom_branch_policies and
-              any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review and (.reviewers | length > 0))'             <<< "$policy" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable" |
+            jq -e '.can_admins_bypass == false and .deployment_branch_policy.custom_branch_policies and
+              any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review and (.reviewers | length > 0))' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable/deployment-branch-policies" |
             jq -e '[.branch_policies[].name] == ["main"]' >/dev/null
-          if [[ "$SINGLE_OPERATOR_EXCEPTION" == true ]]; then
-            test "$GITHUB_RUN_ATTEMPT" = 1
-            test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
-            expected="lrqqronkzseghtidunhc:$GITHUB_RUN_ID:$GITHUB_SHA:$GITHUB_ACTOR"
-            test "$STAGING_ONE_RUN_APPROVAL" = "$expected"
-            jq -e '.can_admins_bypass == true' <<< "$policy" >/dev/null
-            printf 'Owner-authorized single-operator exception verified for this synthetic staging run.\n'
-          else
-            jq -e '.can_admins_bypass == false' <<< "$policy" >/dev/null
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
-              jq -e --arg actor "$GITHUB_ACTOR" --arg trigger "$GITHUB_TRIGGERING_ACTOR" '
-                any(.[]; .state == "approved" and .user.login != $actor and .user.login != $trigger and
-                  any(.environments[]; .name == "supabase-disposable"))' >/dev/null
-          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg actor "$GITHUB_ACTOR" --arg trigger "$GITHUB_TRIGGERING_ACTOR" '
+              any(.[]; .state == "approved" and .user.login != $actor and .user.login != $trigger and
+                any(.environments[]; .name == "supabase-disposable"))' >/dev/null
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
