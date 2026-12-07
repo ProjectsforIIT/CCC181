@@ -181,3 +181,7 @@ Stakeholder UAT and hosted operational recovery acceptance remain pending. [Main
 | 3 | APPROVED for development | [Final main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47669588144) | Deferred policy decisions and hosted release acceptance |
 | 4 | APPROVED for development and feature freeze | [Sprint 4 acceptance](#sprint-4-independent-acceptance--approved-for-development) | Deferred policies, cleanup scheduling and hosted release gates |
 | 5–6 | Pending | — | See backlog dependencies |
+
+### Sprint 6 staging Edge evidence
+
+Independent approval, both Edge deployments, and anonymous and employee denial checks passed on staging at `938aa58`. Demo accounts and workflow records await the independently approved operator sequence. SMTP remains deferred and Klaviyo is on stakeholder hold. [Deployment run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47776363313) · [Demo operator sequence](DEPLOYMENT.md#approved-operator-sequence-for-the-synthetic-demonstration)

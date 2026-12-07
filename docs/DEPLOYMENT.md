@@ -83,6 +83,48 @@ Run [47767507681](https://github.com/ProjectsforIIT/CCC181/actions/runs/47767507
 
 The pinned [CLI 3.5.0 deploy implementation](https://github.com/supabase/cli/blob/v3.5.0/apps/cli/src/shared/functions/deploy.ts) requires hosted mutation consent before bundling. A noninteractive reproduction without `--yes` returned `HostedMutationConsentRequiredError` using a fake project and token. Run [47772304248](https://github.com/ProjectsforIIT/CCC181/actions/runs/47772304248) used that invocation pattern. Its original error is unavailable. The updated command supplies CLI consent only after GitHub's independent approval and the approved SHA check, uses the documented explicit `--remote` target and selects supported API bundling to avoid a Docker dependency. The staging token still needs `edge_functions_write`. The protected read-only inventory uses `edge_functions_read`. Errors expose reviewed codes, HTTP statuses and bounded source locations. Raw provider response bodies stay out of logs.
 
+#### Approved operator sequence for the synthetic demonstration
+
+Use only `ccc181-dev-replay-01` (`lrqqronkzseghtidunhc`) and the Access-protected `https://jh-studios-staging.pages.dev`. Verify the project ref in the Auth project and the approved TLS database connection before any change. Confirm the protected application is actually published before using its UI. Record a separate approver, operator, approval reference, approved account roster, and credential handoff and expiry plan. Keep SMTP deferred and Klaviyo on stakeholder hold.
+
+1. In the designated project's **Authentication → Users**, use **Add user → Create new user** for the approved Admin and each approved demo identity. Use confirmed, staging-only identities, unique generated passwords, and private delivery to the named custodians. Keep public signup disabled. Keep the existing zero-role deployment smoke identity separate.
+2. The Admin custodian signs in with the staging publishable key through the approved private Supabase Auth enrollment client. Use the pinned Supabase SDK in a non-persistent client session. Execute `auth.signInWithPassword({ email, password })`, then `auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Staging demo Admin' })`. Show the returned QR only to the custodian in the private session. Scan it, call `auth.mfa.challengeAndVerify({ factorId: enrollment.id, code })`, and check `auth.mfa.getAuthenticatorAssuranceLevel()` reports `currentLevel === 'aal2'`. Treat `enrollment` as the successful enroll response's `data`. Stop on SDK errors. Keep passwords, tokens, QR images, seeds and codes out of shared logs and evidence.
+3. The independent approver confirms the Auth UUID, verified TOTP factor UUID and distinct references. The trusted staging DB operator checks the binding using the query below. If an Admin already exists, stop and follow the separate [appointment procedure](MIGRATION_2_IDENTITY_LIFECYCLE.md#operator-controlled-admin-procedure). Otherwise run the canonical bootstrap once.
+
+```sql
+-- Bind approved psql variables privately on the verified staging connection.
+BEGIN READ ONLY;
+SELECT u.id AS admin_uuid, f.id AS factor_uuid
+FROM auth.users u
+JOIN auth.mfa_factors f ON f.user_id = u.id
+WHERE u.id = :'admin_uuid'::uuid
+  AND u.email_confirmed_at IS NOT NULL
+  AND f.id = :'factor_uuid'::uuid
+  AND f.factor_type = 'totp'
+  AND f.status = 'verified';
+SELECT count(*) AS existing_admins FROM identity_private.system_roles WHERE role = 'admin';
+ROLLBACK;
+
+-- Continue only after an exact binding match, zero Admins and independent approval.
+SELECT identity_private.operator_admin(
+  'bootstrap', :'admin_uuid'::uuid, 'Synthetic Demo Admin', :'factor_uuid'::uuid,
+  :'operator_ref', :'approver_ref', :'approval_ref'
+);
+```
+
+4. Create active profiles for the preapproved Strategist, Copywriter, Designer, Design Approver, Builder and Unassigned Employee. Use the approved UUID and display name for each statement below. An existing profile is a blocker for inspection. Sign in as the Admin at AAL1 and confirm an Admin request is denied. Complete the approved factor challenge and confirm Accounts loads at AAL2. Use the existing Accounts UI to grant **Strategist** only to the designated Strategist. Grant the other duties per email through the work UI.
+
+```sql
+INSERT INTO public.profiles (id, display_name, active)
+SELECT id, :'demo_name', true
+FROM auth.users
+WHERE id = :'demo_uuid'::uuid AND email_confirmed_at IS NOT NULL
+RETURNING id;
+```
+
+5. As Strategist, create **Synthetic Demo Brand → Welcome Sequence**. Create **Launch Preview** with a synthetic brief and deadline, plus **Next Draft** for the queue. Assign distinct Copywriter, Designer, Design Approver and Builder identities. Upload a synthetic PDF and verify an assignee can download it and the Unassigned Employee cannot see the email, attachment or history. Use separate browser profiles for the roles.
+6. Move **Launch Preview** through Start copywriting → Submit copy → Request copy revision → resubmit → Approve copy → Submit design → Approve design → Record client pending → Record client approval → Record build complete → Pass Check → Record deployment pending. Use a synthetic HTTPS design URL and synthetic evidence. Keep external sends and deployment confirmation out of this run. Exercise dashboard filters, search and history using the staged records. Record fixture IDs, observed outcomes and approval reference, then hand off the demo access and cleanup plan. Record stakeholder UAT separately if conducted.
+
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
 1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
 2. Configure staging `VITE_SUPABASE_URL` and browser-safe publishable key in build environment. Separate preview and production project variables. Do not put backend secrets in static frontend builds.
