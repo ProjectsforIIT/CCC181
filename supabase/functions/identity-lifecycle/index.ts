@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { identityHandler, IdentityError } from './handler.ts'
 import type { IdentityServices } from './handler.ts'
+import { deliverGmailInvitation } from './gmail-delivery.ts'
 
 declare const Deno: {
   env: { get(name: string): string | undefined }
@@ -88,6 +89,18 @@ const services: IdentityServices = {
     }
   },
   async deliverInvitation(email, link) {
+    const mode = Deno.env.get('IDENTITY_INVITE_DELIVERY_MODE') ?? 'https_adapter'
+    if (mode === 'gmail_smtp') {
+      const { default: nodemailer } = await import('npm:nodemailer@10.6.4')
+      return deliverGmailInvitation(
+        nodemailer.createTransport,
+        Deno.env.get('IDENTITY_GMAIL_SMTP_USER') ?? '',
+        Deno.env.get('IDENTITY_GMAIL_SMTP_APP_PASSWORD') ?? '',
+        email,
+        link,
+      )
+    }
+    if (mode !== 'https_adapter') throw new IdentityError(503, 'invite_delivery_unavailable')
     // The operator supplies an approved server-to-server delivery adapter and sender.
     const delivery = endpoint('IDENTITY_INVITE_DELIVERY_URL')
     const result = await fetch(delivery, {
