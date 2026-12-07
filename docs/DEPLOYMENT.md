@@ -1,6 +1,6 @@
 # Deployment — Cloudflare Pages + Supabase
 
-**Status:** The Sprint 1 shell builds a Pages artifact locally. Hosted staging resources and access are unverified. Free-tier staging is the initial target. Verify provider quotas, terms, backup/SMTP restrictions and project pausing at setup using the official links below.
+**Status:** The synthetic staging backend has eleven verified migrations and both Edge Functions. The Pages application release, hosted smoke tests and hosted-source restoration remain open. See the [current release evidence](#current-sprint-6-evidence) and [pre-UAT rehearsal](PRE_UAT_REHEARSAL.md).
 
 ## 1. Delivery model, environments, and ownership
 
@@ -51,7 +51,7 @@ Before seeking deployment approval, record the preflight run and commit, approve
 
 Read-only preflight run [47683922266](https://github.com/ProjectsforIIT/CCC181/actions/runs/47683922266) passed at `4a91c6e`. A temporary exception allowed the requester to get that read-only run past the environment gate. The environment API reports self-review prevention enabled and administrator bypass enabled. Scope the exception to that completed read-only run. Restore administrator bypass to disabled before any migration dispatch. Keep self-review prevention, the independent required reviewer and the main-only branch policy. The mutation workflow checks those settings and the recorded approval against both the original and rerun actors.
 
-The operator reports that Access protects the placeholder at `jh-studios-staging.pages.dev` and its deployment URL, and that approved email PIN authentication passed. Automatic deployments are disabled and SMTP is deferred. The placeholder is separate from the application deployment.
+At preflight the operator reported that Access protected the placeholder at `jh-studios-staging.pages.dev` and its deployment URL. An approved email PIN worked and automatic deployment was disabled. Application deployment still requires its own Access and SHA evidence.
 
 Before dispatch, obtain explicit staging migration approval for the exact full main commit, identify the independent reviewer and recovery custodian, and configure the custodian's armored public key as `STAGING_BACKUP_PUBLIC_KEY`. Independently confirm its full fingerprint. Keep the private key with the custodian. Agree on encrypted artifact retention and the isolated restore destination. The Sprint 5 recovery rehearsal remains the accepted isolated evidence.
 
@@ -85,7 +85,7 @@ The pinned [CLI 3.5.0 deploy implementation](https://github.com/supabase/cli/blo
 
 #### Approved operator sequence for the synthetic demonstration
 
-Use only `ccc181-dev-replay-01` (`lrqqronkzseghtidunhc`) and the Access-protected `https://jh-studios-staging.pages.dev`. Verify the project ref in the Auth project and the approved TLS database connection before any change. Confirm the protected application is actually published before using its UI. Record a separate approver, operator, approval reference, approved account roster, and credential handoff and expiry plan. Keep SMTP deferred and Klaviyo on stakeholder hold.
+Use only `ccc181-dev-replay-01` (`lrqqronkzseghtidunhc`) and the Access-protected `https://jh-studios-staging.pages.dev`. Verify the project ref in the Auth project and the approved TLS database connection before any change. Confirm the protected application is actually published before using its UI. Record a separate approver, operator, approval reference, approved account roster, and credential handoff and expiry plan. Keep the existing Auth SMTP configuration and Klaviyo on stakeholder hold.
 
 1. In the designated project's **Authentication → Users**, use **Add user → Create new user** for the approved Admin and each approved demo identity. Use confirmed, staging-only identities, unique generated passwords, and private delivery to the named custodians. Keep public signup disabled. Keep the existing zero-role deployment smoke identity separate.
 2. The Admin custodian signs in with the staging publishable key through the approved private Supabase Auth enrollment client. Use the pinned Supabase SDK in a non-persistent client session. Execute `auth.signInWithPassword({ email, password })`, then `auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Staging demo Admin' })`. Show the returned QR only to the custodian in the private session. Scan it, call `auth.mfa.challengeAndVerify({ factorId: enrollment.id, code })`, and check `auth.mfa.getAuthenticatorAssuranceLevel()` reports `currentLevel === 'aal2'`. Treat `enrollment` as the successful enroll response's `data`. Stop on SDK errors. Keep passwords, tokens, QR images, seeds and codes out of shared logs and evidence.
@@ -152,6 +152,17 @@ Use **Release cancelled invitation removal to synthetic staging** from main afte
 The workflow verifies the ten-version starting history and the reviewed file hashes, retains the encrypted backup, and requires the CLI dry-run to identify only `20261207130000_remove_cancelled_invitations.sql`. It applies that file and its history entry in one transaction, checks that record counts and the private bucket remain intact, and verifies eleven versions and service-only removal access before deploying only `identity-lifecycle`. The deployed function preserves Gmail delivery and reactivation. Leave the approved Gmail Edge secrets and Auth configuration in place. If the function deployment fails after migration success, inspect the current staging state and obtain separate approval for an Edge-only retry.
 
 For acceptance, use synthetic fixtures and an approved Admin AAL2 session. Verify a cancelled invitation can be removed exactly once and disappears, while ready and accepted invitations remain unchanged. Verify the removed invitation cannot be resent or accepted, the corrected address can complete the standard invitation path, and an ordinary employee or Admin AAL1 cannot remove invitations. Recheck existing reactivation behavior on a separate eligible synthetic fixture. Keep credentials and links out of evidence. Publish the frontend Remove button only after the database and Edge changes are verified.
+
+### Current Sprint 6 evidence
+
+| Source | Actual result |
+| --- | --- |
+| GitHub-hosted staging release | The protected nine-to-ten release at `a327684` and ten-to-eleven release at `4b3453c` passed. Each retained an encrypted pre-apply DB backup and deployed `identity-lifecycle` after database verification. The latest retained database snapshot contains ten migration versions. The records establish database and Edge release success. [Nine to ten](https://github.com/ProjectsforIIT/CCC181/actions/runs/47793403607) · [Ten to eleven](https://github.com/ProjectsforIIT/CCC181/actions/runs/47804167669) · [Encrypted backup](https://github.com/ProjectsforIIT/CCC181/actions/runs/47804167669/artifacts/16053350544) |
+| GitHub-hosted main CI | All three jobs passed at `4b3453c`. The earlier protected deployment at `938aa58` deployed both functions and verified anonymous and ordinary employee denials. [Main CI](https://github.com/ProjectsforIIT/CCC181/actions/runs/47803189539) · [Initial Edge run](https://github.com/ProjectsforIIT/CCC181/actions/runs/47776363313) |
+| Operator reports | Access protected the Pages placeholder and its deployment URL. An approved email PIN worked and automatic deployments were disabled. Gmail custom SMTP delivered a password recovery email. An application deployment ID and SHA, full password reset, and Gmail Edge invitation delivery are pending evidence. |
+| Pre-UAT review | The Cloud network returned a tunnel 403 before reaching Pages. Guide labels and roles were checked against reviewed source. Authenticated hosted usability remains unverified. No confirmed UI defect was identified from the available evidence. |
+
+**Demonstration readiness:** Pending confirmation of the approved Pages build and Access protection, then the independently approved synthetic rehearsal. **Production readiness:** Pending hosted-source recovery acceptance, scheduled cleanup, stakeholder UAT, company ownership and explicit release approval. [User guide](USER_GUIDE.md) · [Hosted rehearsal checklist and restore plan](PRE_UAT_REHEARSAL.md)
 
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
 1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
