@@ -44,6 +44,7 @@ async function mockSupabase(page: Page, options: {
     challengedFactors: [] as string[],
     verifiedFactors: [] as string[],
     denyAdmin: false,
+    allowReactivation: true,
     paginate: false,
     accountCursors: [] as (string | undefined)[],
   }
@@ -186,6 +187,10 @@ async function mockSupabase(page: Page, options: {
           expect(body.invitationId).toBe(invitationId)
           state.inviteState = body.action === 'resend' ? 'ready' : 'cancelled'
           return route.fulfill({ json: body.action === 'resend' ? { invitationId } : { changed: true } })
+        case 'reactivate':
+          expect(body.userId).toBe(coworkerId)
+          if (state.allowReactivation) state.coworker.active = true
+          return route.fulfill({ json: { changed: state.allowReactivation } })
         case 'grant_strategist':
         case 'revoke_strategist':
         case 'deactivate':
@@ -370,6 +375,50 @@ test('AAL2 Admin can invite, resend, cancel, change Strategist roles and deactiv
   await page.getByRole('button', { name: 'Resend invitation to new@example.test' }).click()
   await expect(page.getByText('The server denied account management access.')).toBeVisible()
   await expect(page.getByText('Synthetic coworker')).toHaveCount(0)
+})
+
+test('Reactivate Account requires confirmation and refreshes after success', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  mock.coworker.active = false
+  const button = page.getByRole('button', { name: 'Reactivate account for Synthetic coworker' })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Verify administrator access' })).toBeVisible()
+  await expect(button).toHaveCount(0)
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+
+  await expect(button).toBeVisible()
+  page.once('dialog', dialog => void dialog.dismiss())
+  await button.click()
+  expect(mock.calls).not.toContain('reactivate')
+  const readsBefore = mock.accountCursors.length
+  page.once('dialog', dialog => void dialog.accept())
+  await button.click()
+  await expect(page.getByText('Account reactivated. The employee must sign in again.')).toBeVisible()
+  await expect(page.getByText('Active · Employee', { exact: true })).toBeVisible()
+  await expect(button).toHaveCount(0)
+  expect(mock.accountCursors.length).toBeGreaterThan(readsBefore)
+})
+
+test('Reactivate Account reports an ineligible response without activating the row', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  mock.coworker.active = false
+  mock.allowReactivation = false
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  const button = page.getByRole('button', { name: 'Reactivate account for Synthetic coworker' })
+  await expect(button).toBeVisible()
+  const readsBefore = mock.accountCursors.length
+  page.once('dialog', dialog => void dialog.accept())
+  await button.click()
+  await expect(page.getByText('The account could not be reactivated.')).toBeVisible()
+  await expect(page.getByText('Inactive · Employee', { exact: true })).toBeVisible()
+  await expect(page.getByText('Account reactivated. The employee must sign in again.')).toHaveCount(0)
+  await expect(button).toBeVisible()
+  expect(mock.accountCursors.length).toBeGreaterThan(readsBefore)
 })
 
 test('account pagination passes the last UUID and stops on a short page', async ({ page }) => {

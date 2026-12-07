@@ -2,7 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { AppSupabaseClient } from '../../lib/supabase'
 
 export type Invitation = { id: string; email: string; state: string; expiresAt: string | null }
-type AccountAction = 'deactivate' | 'grant_strategist' | 'revoke_strategist'
+type AccountAction = 'deactivate' | 'reactivate' | 'grant_strategist' | 'revoke_strategist'
 export type AdminAction =
   | { action: AccountAction; userId: string }
   | { action: 'resend' | 'cancel'; invitationId: string }

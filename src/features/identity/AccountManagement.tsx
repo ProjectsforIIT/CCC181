@@ -16,6 +16,7 @@ const mutationMessages: Record<AdminAction['action'], string> = {
   resend: 'New invitation sent.',
   cancel: 'Invitation cancelled.',
   deactivate: 'Account deactivated.',
+  reactivate: 'Account reactivated. The employee must sign in again.',
   grant_strategist: 'Strategist access granted.',
   revoke_strategist: 'Strategist access revoked.',
 }
@@ -65,15 +66,23 @@ export function AccountManagement({ client, token, onAccessDenied }: {
       const changed = action.action === 'invite' || action.action === 'resend'
         ? Boolean(z.object({ invitationId: z.uuid() }).parse(reply).invitationId)
         : z.object({ changed: z.boolean() }).parse(reply).changed
-      setResult({ error: false, text: changed ? mutationMessages[action.action] : 'No change was needed.' })
+      const unchanged = action.action === 'reactivate' ? 'The account could not be reactivated.' : 'No change was needed.'
+      setResult({ error: false, text: changed ? mutationMessages[action.action] : unchanged })
       setRevision(value => value + 1)
       return true
     } catch (error) {
       if (error instanceof LifecycleAccessDenied) {
         setLoadError({ after, revision, denied: true })
         setSnapshot(undefined)
+      } else if (action.action === 'reactivate') {
+        setRevision(value => value + 1)
       }
-      setResult({ error: true, text: 'The change could not be confirmed. Reload the directory before trying again.' })
+      setResult({
+        error: true,
+        text: action.action === 'reactivate'
+          ? 'Reactivation could not be confirmed. Check the account status before trying again.'
+          : 'The change could not be confirmed. Reload the directory before trying again.',
+      })
       return false
     } finally {
       setBusy(false)
@@ -183,6 +192,13 @@ export function AccountManagement({ client, token, onAccessDenied }: {
                               void mutate({ action: 'deactivate', userId: account.userId })
                             }
                           }}>Deactivate</Button>}
+                        {!account.active && account.roles.length === 0 && <Button variant="outline" disabled={busy}
+                          aria-label={`Reactivate account for ${account.displayName}`}
+                          onClick={() => {
+                            if (window.confirm(`Reactivate ${account.displayName}? They will need to sign in again.`)) {
+                              void mutate({ action: 'reactivate', userId: account.userId })
+                            }
+                          }}>Reactivate Account</Button>}
                       </div>
                     </li>
                   )
