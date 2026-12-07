@@ -15,6 +15,7 @@ const mutationMessages: Record<AdminAction['action'], string> = {
   invite: 'Invitation sent.',
   resend: 'New invitation sent.',
   cancel: 'Invitation cancelled.',
+  remove_invitation: 'Invitation removed.',
   deactivate: 'Account deactivated.',
   reactivate: 'Account reactivated. The employee must sign in again.',
   grant_strategist: 'Strategist access granted.',
@@ -66,7 +67,9 @@ export function AccountManagement({ client, token, onAccessDenied }: {
       const changed = action.action === 'invite' || action.action === 'resend'
         ? Boolean(z.object({ invitationId: z.uuid() }).parse(reply).invitationId)
         : z.object({ changed: z.boolean() }).parse(reply).changed
-      const unchanged = action.action === 'reactivate' ? 'The account could not be reactivated.' : 'No change was needed.'
+      const unchanged = action.action === 'reactivate' ? 'The account could not be reactivated.'
+        : action.action === 'remove_invitation' ? 'The invitation was not removed.'
+        : 'No change was needed.'
       setResult({ error: false, text: changed ? mutationMessages[action.action] : unchanged })
       setRevision(value => value + 1)
       return true
@@ -159,6 +162,13 @@ export function AccountManagement({ client, token, onAccessDenied }: {
                             void mutate({ action: 'cancel', invitationId: invitation.id })
                           }
                         }}>Cancel invitation</Button>}
+                      {invitation.state === 'cancelled' && <Button variant="outline" disabled={busy}
+                        aria-label={`Remove invitation to ${invitation.email}`}
+                        onClick={() => {
+                          if (window.confirm(`Remove the cancelled invitation to ${invitation.email}?`)) {
+                            void mutate({ action: 'remove_invitation', invitationId: invitation.id })
+                          }
+                        }}>Remove</Button>}
                     </div>
                   </li>
                 ))}

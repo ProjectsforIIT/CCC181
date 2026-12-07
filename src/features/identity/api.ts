@@ -5,7 +5,7 @@ export type Invitation = { id: string; email: string; state: string; expiresAt: 
 type AccountAction = 'deactivate' | 'reactivate' | 'grant_strategist' | 'revoke_strategist'
 export type AdminAction =
   | { action: AccountAction; userId: string }
-  | { action: 'resend' | 'cancel'; invitationId: string }
+  | { action: 'resend' | 'cancel' | 'remove_invitation'; invitationId: string }
   | { action: 'invite'; displayName: string; email: string }
 
 type InvitationResult =
