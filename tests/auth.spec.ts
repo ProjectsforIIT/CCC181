@@ -31,6 +31,7 @@ async function mockSupabase(page: Page, options: {
     calls: [] as string[],
     invitation: '',
     inviteState: 'ready',
+    allowInvitationRemoval: true,
     coworker: { userId: coworkerId, displayName: 'Synthetic coworker', active: true, roles: [] as string[] },
     verified: options.verified ?? false,
     accepted: false,
@@ -195,6 +196,10 @@ async function mockSupabase(page: Page, options: {
           expect(body.userId).toBe(coworkerId)
           if (state.allowReactivation) state.coworker.active = true
           return route.fulfill({ json: { changed: state.allowReactivation } })
+        case 'remove_invitation':
+          expect(body.invitationId).toBe(invitationId)
+          if (state.allowInvitationRemoval) state.invitation = ''
+          return route.fulfill({ json: { changed: state.allowInvitationRemoval } })
         case 'grant_strategist':
         case 'revoke_strategist':
         case 'deactivate':
@@ -423,6 +428,42 @@ test('Reactivate Account reports an ineligible response without activating the r
   await expect(page.getByText('Account reactivated. The employee must sign in again.')).toHaveCount(0)
   await expect(button).toBeVisible()
   expect(mock.accountCursors.length).toBeGreaterThan(readsBefore)
+})
+
+test('only a cancelled invitation can be removed after Admin MFA and confirmation', async ({ page }) => {
+  const mock = await mockSupabase(page, { admin: true, verified: true })
+  mock.invitation = 'new@example.test'
+  const remove = page.getByRole('button', { name: 'Remove invitation to new@example.test' })
+  await login(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Verify administrator access' })).toBeVisible()
+  await expect(remove).toHaveCount(0)
+  await page.getByLabel('Authenticator code').fill('123456')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await expect(page.getByText(/^Ready · Expires by/)).toBeVisible()
+  await expect(remove).toHaveCount(0)
+  page.once('dialog', dialog => void dialog.accept())
+  await page.getByRole('button', { name: 'Cancel invitation to new@example.test' }).click()
+  await expect(remove).toBeVisible()
+
+  page.once('dialog', dialog => void dialog.dismiss())
+  await remove.click()
+  expect(mock.calls).not.toContain('remove_invitation')
+
+  mock.allowInvitationRemoval = false
+  const readsBefore = mock.calls.filter(call => call === 'list_invitations').length
+  page.once('dialog', dialog => void dialog.accept())
+  await remove.click()
+  await expect(page.getByText('The invitation was not removed.')).toBeVisible()
+  await expect(remove).toBeVisible()
+  expect(mock.calls.filter(call => call === 'list_invitations').length).toBeGreaterThan(readsBefore)
+
+  mock.allowInvitationRemoval = true
+  page.once('dialog', dialog => void dialog.accept())
+  await remove.click()
+  await expect(page.getByText('Invitation removed.')).toBeVisible()
+  await expect(page.getByText('No invitations yet.')).toBeVisible()
+  await expect(remove).toHaveCount(0)
 })
 
 test('account pagination passes the last UUID and stops on a short page', async ({ page }) => {
