@@ -3,6 +3,10 @@ name: Deploy reviewed Edge Functions to synthetic staging
 on:
   workflow_dispatch:
     inputs:
+      diagnose_only:
+        description: Inspect staged function inventory using read-only Management API requests
+        type: boolean
+        default: true
       approved_sha:
         description: Full reviewed main SHA explicitly authorized for staging
         required: true
@@ -39,9 +43,20 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Inspect staged function inventory
+        if: ${{ inputs.diagnose_only }}
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          python3 -B supabase/tests/staging_edge_diagnostics.py inventory
       - name: Install pinned Supabase CLI
+        if: ${{ !inputs.diagnose_only }}
         run: npm install --prefix "$RUNNER_TEMP/jh-supabase-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
       - name: Validate exact SHA and staging employee session
+        if: ${{ !inputs.diagnose_only }}
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
@@ -54,6 +69,7 @@ jobs:
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing staging deployment credential"; exit 1; }
           python3 -B supabase/tests/staging_edge_smoke.py employee
       - name: Deploy only reviewed staging functions
+        if: ${{ !inputs.diagnose_only }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_HOME: ${{ runner.temp }}/staging-edge-cli
@@ -62,11 +78,15 @@ jobs:
           cli="$RUNNER_TEMP/jh-supabase-cli/node_modules/.bin/supabase"
           test "$("$cli" --version)" = 3.5.0
           for function in identity-lifecycle email-attachments; do
-            "$cli" functions deploy "$function" --project-ref lrqqronkzseghtidunhc --no-verify-jwt               >"$RUNNER_TEMP/staging-edge-deploy.log" 2>&1 ||
-              { echo "Deployment failed for $function. Inspect staging function state before retry."; exit 1; }
+            "$cli" functions deploy "$function" --project-ref lrqqronkzseghtidunhc --no-verify-jwt               >"$RUNNER_TEMP/staging-edge-deploy.log" 2>&1 || {
+                echo "Deployment failed for $function."
+                python3 -B supabase/tests/staging_edge_diagnostics.py classify
+                exit 1
+              }
             printf 'Deployed %s to synthetic staging.\n' "$function"
           done
       - name: Check anonymous and ordinary employee denials
+        if: ${{ !inputs.diagnose_only }}
         env:
           DISPOSABLE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DISPOSABLE_SUPABASE_PUBLISHABLE_KEY }}
           SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMPLOYEE_EMAIL }}

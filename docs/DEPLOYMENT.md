@@ -77,6 +77,10 @@ Before dispatch, independently approve the Auth IDs and minimum grants of the sy
 
 Enroll and verify the named Admin's TOTP through the approved operator procedure before the private bootstrap call. A separate approver must confirm the Admin's Auth UUID, verified factor UUID and audit references. Keep MFA material with the Admin and verify the approved AAL2 session separately after deployment. SMTP and invitation or recovery acceptance remain deferred.
 
+#### Edge deployment diagnostics
+
+Run [47767507681](https://github.com/ProjectsforIIT/CCC181/actions/runs/47767507681) passed independent approval and employee sign-in, then failed on the first deployment command. Only the generic failure was retained. Use the independently approved **diagnose only** mode to check the hosted inventory. It makes a read-only Management API request to the fixed staging project. A successful list proves read access, while CLI 3.5.0 requires `edge_functions_write` for deployment and `edge_functions_read` for inventory. The CLI can additionally require project or branch read access for target resolution. Use an identity limited to the designated staging project. Before approving any retry, confirm the token's write grant in its issuing settings and compare the inventory with the intended function versions. Deployment failures now emit only reviewed diagnostic categories.
+
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
 1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
 2. Configure staging `VITE_SUPABASE_URL` and browser-safe publishable key in build environment. Separate preview and production project variables. Do not put backend secrets in static frontend builds.
