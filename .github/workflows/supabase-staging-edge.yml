@@ -1,0 +1,74 @@
+name: Deploy reviewed Edge Functions to synthetic staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Full reviewed main SHA explicitly authorized for staging
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: supabase-disposable-db-preflight
+  cancel-in-progress: false
+
+jobs:
+  edge:
+    if: github.repository == 'ProjectsforIIT/CCC181' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: supabase-disposable
+    timeout-minutes: 12
+    steps:
+      - name: Require independent environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable" |
+            jq -e '.can_admins_bypass == false and .deployment_branch_policy.custom_branch_policies and
+              any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review and (.reviewers | length > 0))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/supabase-disposable/deployment-branch-policies" |
+            jq -e '[.branch_policies[].name] == ["main"]' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg actor "$GITHUB_ACTOR" --arg trigger "$GITHUB_TRIGGERING_ACTOR" '
+              any(.[]; .state == "approved" and .user.login != $actor and .user.login != $trigger and
+                any(.environments[]; .name == "supabase-disposable"))' >/dev/null
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Supabase CLI
+        run: npm install --prefix "$RUNNER_TEMP/jh-supabase-cli" --ignore-scripts --no-audit --no-fund --no-package-lock supabase@3.5.0
+      - name: Validate exact SHA and staging employee session
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          DISPOSABLE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DISPOSABLE_SUPABASE_PUBLISHABLE_KEY }}
+          SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMPLOYEE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_EMPLOYEE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing staging deployment credential"; exit 1; }
+          python3 -B supabase/tests/staging_edge_smoke.py employee
+      - name: Deploy only reviewed staging functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_HOME: ${{ runner.temp }}/staging-edge-cli
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/jh-supabase-cli/node_modules/.bin/supabase"
+          test "$("$cli" --version)" = 3.5.0
+          for function in identity-lifecycle email-attachments; do
+            "$cli" functions deploy "$function" --project-ref lrqqronkzseghtidunhc --no-verify-jwt               >"$RUNNER_TEMP/staging-edge-deploy.log" 2>&1 ||
+              { echo "Deployment failed for $function. Inspect staging function state before retry."; exit 1; }
+            printf 'Deployed %s to synthetic staging.\n' "$function"
+          done
+      - name: Check anonymous and ordinary employee denials
+        env:
+          DISPOSABLE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.DISPOSABLE_SUPABASE_PUBLISHABLE_KEY }}
+          SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMPLOYEE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_EMPLOYEE_PASSWORD }}
+        run: python3 -B supabase/tests/staging_edge_smoke.py denials

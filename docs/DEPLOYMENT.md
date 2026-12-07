@@ -69,6 +69,14 @@ Staging migration run [47759839385](https://github.com/ProjectsforIIT/CCC181/act
 
 The unused one-run exception has been removed from the workflow. Keep any stale `STAGING_ONE_RUN_APPROVAL` variable absent. This preparation does not apply migrations or configure hosted services.
 
+#### Protected Edge dispatch and smoke fixtures
+
+Use **Deploy reviewed Edge Functions to synthetic staging** on main with the independently approved full SHA. In `supabase-disposable`, supply `STAGING_SUPABASE_ACCESS_TOKEN` for a dedicated Supabase deployment identity whose access is limited to `lrqqronkzseghtidunhc`. Confirm the token can deploy Functions. Keep the existing publishable key binding. Secret names and values are verified by the protected runner; do not supply values in chat or Git.
+
+Before dispatch, independently approve the Auth IDs and minimum grants of the synthetic fixtures. The named operator provisions confirmed Auth users out of band, records their UUIDs and delivers unique credentials by an approved private channel. Create an active profile for a dedicated employee with zero system roles and no work assignments. Bind that fixture's login as `STAGING_SMOKE_EMPLOYEE_EMAIL` and `STAGING_SMOKE_EMPLOYEE_PASSWORD` in the protected environment. Rotate the credential and remove the smoke bindings after acceptance. The workflow checks that employee before deploying and tests anonymous and employee denial for account listing and attachment cleanup afterward.
+
+Enroll and verify the named Admin's TOTP through the approved operator procedure before the private bootstrap call. A separate approver must confirm the Admin's Auth UUID, verified factor UUID and audit references. Keep MFA material with the Admin and verify the approved AAL2 session separately after deployment. SMTP and invitation or recovery acceptance remain deferred.
+
 ## 4. Cloudflare Pages frontend (Day 1 when ready)
 1. Connect the approved private GitHub repository to a dedicated Pages staging project. Set the root to the repository root, the build command to `npm run build`, the output to `dist`, and `NODE_VERSION` to `24`. Limit automatic builds to the reviewed staging branch. Protect the published staging hostname and enabled preview URLs with Cloudflare Access for approved testers, and verify anonymous access is denied before staging smoke tests.
 2. Configure staging `VITE_SUPABASE_URL` and browser-safe publishable key in build environment. Separate preview and production project variables. Do not put backend secrets in static frontend builds.
