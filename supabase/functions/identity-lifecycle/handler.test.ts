@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { identityHandler, IdentityError } from './handler.ts'
 import type { IdentityServices } from './handler.ts'
+import { deliverGmailInvitation } from './gmail-delivery.ts'
 
 const actor = '11111111-1111-4111-8111-111111111111'
 const sessionId = '22222222-2222-4222-8222-222222222222'
@@ -141,4 +142,45 @@ test('rejects origins other than the configured app and oversized request bodies
   assert.equal((await request({ action: 'accept', invite, proof }, undefined, 'https://other.example.test')).status, 403)
   assert.equal((await request({ action: 'accept', invite, proof, padding: 'x'.repeat(5000) })).status, 400)
   assert.deepEqual(calls, [])
+})
+
+test('Gmail invitation delivery uses verified implicit TLS and preserves the proof fragment', async () => {
+  const link = `${redirect.href}#invite=${invite}&proof=${proof}`
+  await deliverGmailInvitation(options => {
+    assert.equal(options.host, 'smtp.gmail.com')
+    assert.equal(options.port, 465)
+    assert.equal(options.secure, true)
+    assert.deepEqual(options.tls, { servername: 'smtp.gmail.com', rejectUnauthorized: true, minVersion: 'TLSv1.2' })
+    assert.equal(options.logger, false)
+    assert.equal(options.debug, false)
+    assert.deepEqual(options.auth, { user: 'sender@example.test', pass: 'synthetic-app-password' })
+    return {
+      async sendMail(message) {
+        assert.deepEqual(message.to, { address: 'staff@example.test', name: '' })
+        assert.deepEqual(message.from, { address: 'sender@example.test', name: '' })
+        assert.ok(message.text.includes(link))
+        return { accepted: ['staff@example.test'], rejected: [] }
+      },
+    }
+  }, 'sender@example.test', 'synthetic-app-password', 'staff@example.test', link)
+})
+
+test('Gmail invitation delivery rejects multiple recipients and withholds transport errors', async () => {
+  let created = 0
+  const link = `${redirect.href}#invite=${invite}&proof=${proof}`
+  const transport = () => {
+    created += 1
+    return { async sendMail() { throw new Error(`synthetic-app-password ${link}`) } }
+  }
+  const failure = { status: 503, code: 'invite_delivery_unavailable', message: 'invite_delivery_unavailable' }
+  await assert.rejects(
+    deliverGmailInvitation(transport, 'sender@example.test', 'synthetic-app-password', 'first@example.test,second@example.test', link),
+    failure,
+  )
+  assert.equal(created, 0)
+  await assert.rejects(
+    deliverGmailInvitation(transport, 'sender@example.test', 'synthetic-app-password', 'staff@example.test', link),
+    failure,
+  )
+  assert.equal(created, 1)
 })
