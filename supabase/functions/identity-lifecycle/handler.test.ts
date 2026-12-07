@@ -63,6 +63,22 @@ test('uses the server-verified actor and exposes no Admin appointment operation'
   assert.equal(calls.length, 1)
 })
 
+test('reactivation requires Admin verification and delegates only the validated target', async () => {
+  const { calls, request } = fixture()
+  const body = { action: 'reactivate', userId: staffId, actor: staffId }
+  assert.equal((await request(body)).status, 401)
+  assert.equal((await request({ ...body, userId: 'bad-id' }, 'verified')).status, 400)
+  assert.deepEqual(await (await request(body, 'verified')).json(), { changed: true })
+  assert.deepEqual(calls, [['identity_change_account', {
+    p_actor: actor, p_session: sessionId, p_target: staffId, p_action: 'reactivate',
+  }]])
+  const denied = fixture({
+    async verifyAdminToken() { throw new IdentityError(403, 'admin_aal2_required') },
+  })
+  assert.equal((await denied.request(body, 'aal1')).status, 403)
+  assert.deepEqual(denied.calls, [])
+})
+
 test('account directory pagination uses the verified actor and an optional UUID cursor', async () => {
   const { calls, request } = fixture()
   assert.equal((await request({ action: 'list_accounts' })).status, 401)

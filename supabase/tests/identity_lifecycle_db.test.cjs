@@ -96,6 +96,7 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
     create table auth.mfa_factors (id uuid primary key, user_id uuid references auth.users, status text);
     create table auth.sessions (id uuid primary key, user_id uuid references auth.users,
         factor_id uuid references auth.mfa_factors, aal text, not_after timestamptz);
+    create table auth.refresh_tokens (session_id uuid references auth.sessions(id) on delete cascade);
     create function auth.jwt() returns jsonb language sql stable
       as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
@@ -297,6 +298,77 @@ test('I4/I5 permissions, invitation and recovery integrity, and serialized Admin
         await second.end()
       }
     }
+  })
+
+  await t.test('reactivation requires a deactivated confirmed employee without retained access', async () => {
+    for (const file of [
+      '20261205090000_sprint_2_core_records.sql',
+      '20261205091000_sprint_2_briefs_and_assignments.sql',
+      '20261207120000_employee_reactivation.sql',
+    ]) await apply(db, file)
+
+    const blocked = async target => {
+      assert.equal((await change(db, 'reactivate', target)).rows[0].changed, false)
+    }
+    await assert.rejects(change(db, 'reactivate', staff, admin, lowSession), { code: '42501' })
+    await assert.rejects(change(db, 'reactivate', staff, staff, staffSession), { code: '42501' })
+    await assert.rejects(asRole(db, 'authenticated', () => change(db, 'reactivate', staff)), { code: '42501' })
+
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [staff])
+    await blocked(staff)
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1', [staff])
+
+    const pendingUser = '10000000-0000-4000-8000-000000000005'
+    await db.query("insert into auth.users values ($1,'reactivation-pending@example.test','{}',now())", [pendingUser])
+    await db.query("insert into public.profiles(id, display_name) values ($1, 'Pending employee')", [pendingUser])
+    await blocked(pendingUser)
+    // A pending invite must block even an account with historical deactivation evidence.
+    const pending = await db.query(`
+      insert into identity_private.invitations(email, display_name, state, invitation_digest, expires_at, requested_by)
+      values ('reactivation-pending@example.test','Pending employee','preparing',$1,now()+interval '1 day',$2) returning id
+    `, [digest('f'), admin])
+    await db.query(`
+      insert into identity_private.identity_audit(action, actor_id, target_id)
+      values ('account_deactivated', $1, $2)
+    `, [admin, pendingUser])
+    await blocked(pendingUser)
+    assert.equal((await db.query('select state from identity_private.invitations where id=$1',
+      [pending.rows[0].id])).rows[0].state, 'preparing')
+
+    for (const role of ['admin', 'strategist']) {
+      await db.query('insert into identity_private.system_roles(user_id, role) values ($1,$2)', [staff, role])
+      await blocked(staff)
+      await db.query('delete from identity_private.system_roles where user_id=$1 and role=$2', [staff, role])
+    }
+    const { rows: [brand] } = await db.query(
+      "insert into public.brands(strategist_id,name) values ($1,'Retained brand') returning id", [staff])
+    await blocked(staff)
+    await db.query('update public.brands set strategist_id=$1 where id=$2', [admin, brand.id])
+    const { rows: [flow] } = await db.query(
+      "insert into public.email_flows(brand_id,name) values ($1,'Retained flow') returning id", [brand.id])
+    const { rows: [email] } = await db.query('insert into public.emails(flow_id) values ($1) returning id', [flow.id])
+    await db.query(`
+      insert into public.email_assignments(email_id,duty,user_id,assigned_by)
+      values ($1,'copywriter',$2,$3)
+    `, [email.id, staff, admin])
+    await blocked(staff)
+    await db.query('delete from public.email_assignments where email_id=$1', [email.id])
+
+    const { rows: [inactiveSession] } = await db.query(
+      "insert into auth.sessions(id,user_id,aal) values (gen_random_uuid(),$1,'aal1') returning id", [staff])
+    await db.query('insert into auth.refresh_tokens values ($1),($2)', [staffSession, inactiveSession.id])
+    assert.equal((await change(db, 'reactivate', staff)).rows[0].changed, true)
+    assert.deepEqual(await roles(db, staff, inactiveSession.id), { roles: [], visible: [] })
+    assert.deepEqual((await db.query('select session_id from auth.refresh_tokens')).rows, [])
+    assert.deepEqual(await roles(db, staff, staffSession), { roles: [], visible: [] })
+    const { rows: [fresh] } = await db.query(
+      "insert into auth.sessions(id,user_id,aal) values (gen_random_uuid(),$1,'aal1') returning id", [staff])
+    assert.deepEqual(await roles(db, staff, fresh.id), { roles: [], visible: [staff] })
+    await blocked(staff)
+    const { rows: audit } = await db.query(`
+      select actor_id,target_id from identity_private.identity_audit where action = 'account_reactivated'
+    `)
+    assert.deepEqual(audit, [{ actor_id: admin, target_id: staff }])
   })
 
   await t.test('approved recovery audits the replacement and invalidates all prior sessions', async () => {
