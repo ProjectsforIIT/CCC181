@@ -7,9 +7,42 @@ import { acceptInvitation } from '../identity/api'
 import type { CapturedCallback } from './callback-link'
 
 const field = 'mt-1 block w-full rounded-md border border-line p-2.5'
-const link = 'text-sm text-accent underline'
+const link = 'text-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const invitationField = field + ' focus-visible:outline-2 focus-visible:outline-accent'
 
-function AuthCard({ title, children }: { title: string; children: ReactNode }) {
+const noticeStyles = {
+  loading: 'border-line bg-page text-muted',
+  success: 'border-accent/20 bg-accent/5 text-accent',
+  error: 'border-red-200 bg-red-50 text-red-800',
+}
+
+function InvitationNotice({ tone, children }: { tone: keyof typeof noticeStyles; children: ReactNode }) {
+  return <p role={tone === 'error' ? 'alert' : 'status'}
+    className={`rounded-lg border px-4 py-3 text-sm leading-relaxed ${noticeStyles[tone]}`}>{children}</p>
+}
+
+function AuthCard({ title, branded = false, description, children }: {
+  title: string; branded?: boolean; description?: string; children: ReactNode
+}) {
+  if (branded) {
+    return (
+      <main className="grid min-h-dvh place-items-center px-4 py-8 sm:px-6">
+        <section aria-labelledby="invitation-title"
+          className="w-full max-w-md rounded-xl border border-line bg-white p-6 sm:p-8">
+          <header className="mb-6">
+            <p className="text-sm font-semibold text-accent">JH Studios</p>
+            <h1 id="invitation-title" className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+            {description && <p className="mt-2 text-sm leading-relaxed text-muted">{description}</p>}
+          </header>
+          <div className="space-y-4">{children}</div>
+          <div className="mt-6 border-t border-line pt-5 text-center">
+            <Link className={`${link} font-semibold`} to="/login">Back to sign in</Link>
+          </div>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="mx-auto grid min-h-dvh max-w-md content-center px-5 py-10">
       <section className="space-y-4 rounded-xl border border-line bg-white p-6 sm:p-8">
@@ -95,7 +128,7 @@ export function LifecycleCallback({ client, callback, kind }: {
         }
       }
     } catch {
-      setMessage(kind === 'invite' ? 'This invitation could not be verified. Ask an administrator for a new link.'
+      setMessage(kind === 'invite' ? 'This invitation is unavailable. It may have expired or been cancelled. Ask an administrator for a new link.'
         : 'This recovery link could not be verified. Request a new link in this browser.')
     } finally {
       setBusy(false)
@@ -126,24 +159,48 @@ export function LifecycleCallback({ client, callback, kind }: {
     }
   }
 
+  const invitation = kind === 'invite'
+  const missingLink = !ready && !busy && !verifiedSession && !message && !already
+
   return (
-    <AuthCard title={kind === 'invite' ? 'Accept your invitation' : 'Choose a new password'}>
-      {ready && <Button type="button" onClick={() => void verifyLink()}>{kind === 'invite' ? 'Accept invitation' : 'Verify recovery link'}</Button>}
-      {!ready && !busy && !verifiedSession && !message && !already && <p role="alert">This link is missing or invalid.</p>}
-      {busy && !verifiedSession && <p role="status">Verifying link…</p>}
-      {already && <p role="status">This invitation was already accepted. Sign in or reset your password.</p>}
+    <AuthCard
+      branded={invitation}
+      title={invitation ? (verifiedSession ? 'Set up your password' : 'Welcome to your workspace') : 'Choose a new password'}
+      description={invitation ? (verifiedSession
+        ? 'Choose a unique password and enter it twice to finish setting up your account.'
+        : ready ? 'Accept your invitation, then set a password to access your JH Studios workspace.' : undefined)
+        : undefined}
+    >
+      {ready && <Button className={invitation ? 'w-full' : undefined} type="button" onClick={() => void verifyLink()}>
+        {invitation ? 'Accept Invitation' : 'Verify recovery link'}
+      </Button>}
+      {missingLink && (invitation
+        ? <InvitationNotice tone="error">This invitation link is missing, invalid, or expired. Ask an administrator for a new link.</InvitationNotice>
+        : <p role="alert">This link is missing or invalid.</p>)}
+      {busy && !verifiedSession && (invitation
+        ? <InvitationNotice tone="loading">Verifying your invitation…</InvitationNotice>
+        : <p role="status">Verifying link…</p>)}
+      {already && <InvitationNotice tone="success">This invitation was already accepted. Sign in or reset your password.</InvitationNotice>}
       {verifiedSession && (
-        <form className="space-y-4" onSubmit={savePassword}>
-          <label className="block text-sm font-semibold">New password
-            <input className={field} name="password" type="password" autoComplete="new-password" required />
-          </label>
-          <label className="block text-sm font-semibold">Confirm password
-            <input className={field} name="confirmation" type="password" autoComplete="new-password" required />
-          </label>
-          <Button type="submit" disabled={busy}>Save password</Button>
-        </form>
+        <>
+          {invitation && <InvitationNotice tone="success">Invitation verified.</InvitationNotice>}
+          <form onSubmit={savePassword}>
+            <fieldset disabled={invitation && busy} className="space-y-4">
+              <label className="block text-sm font-semibold">New password
+                <input className={invitation ? invitationField : field} name="password" type="password" autoComplete="new-password" required />
+              </label>
+              <label className="block text-sm font-semibold">Confirm password
+                <input className={invitation ? invitationField : field} name="confirmation" type="password" autoComplete="new-password" required />
+              </label>
+              <Button type="submit" className={invitation ? 'w-full' : undefined} disabled={busy}>
+                {invitation && busy ? 'Saving password…' : 'Save password'}
+              </Button>
+            </fieldset>
+          </form>
+        </>
       )}
-      {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
+      {message && (invitation ? <InvitationNotice tone="error">{message}</InvitationNotice>
+        : <p role="alert" className="text-sm text-red-800">{message}</p>)}
       {!ready && !busy && !verifiedSession && (kind === 'recovery' || already || verifiedSession === null) &&
         <p><Link className={link} to="/auth/forgot-password">Request password recovery</Link></p>}
     </AuthCard>

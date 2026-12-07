@@ -34,6 +34,8 @@ async function mockSupabase(page: Page, options: {
     coworker: { userId: coworkerId, displayName: 'Synthetic coworker', active: true, roles: [] as string[] },
     verified: options.verified ?? false,
     accepted: false,
+    rejectInvitation: false,
+    invitationGate: undefined as Promise<void> | undefined,
     redirect: '',
     challenge: '',
     passwordSaved: '',
@@ -150,6 +152,8 @@ async function mockSupabase(page: Page, options: {
       state.calls.push(body.action)
       if (body.action === 'accept') {
         expect(body).toEqual({ action: 'accept', ...inviteProof })
+        await state.invitationGate
+        if (state.rejectInvitation) return route.fulfill({ status: 403, json: { error: 'invite_unavailable' } })
         if (state.accepted) return route.fulfill({ json: { alreadyAccepted: true } })
         state.accepted = true
         return route.fulfill({ json: { alreadyAccepted: false, session: session() } })
@@ -452,6 +456,69 @@ test('invitation secrets are scrubbed and one explicit acceptance permits passwo
   await page.getByRole('button', { name: 'Accept invitation' }).click()
   await expect(page.getByText('This invitation was already accepted. Sign in or reset your password.')).toBeVisible()
   await expect(page.getByLabel('New password')).toHaveCount(0)
+})
+
+test('invitation onboarding is centered and branded on desktop and mobile', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  await page.goto(inviteLink)
+
+  const card = page.getByRole('region', { name: 'Welcome to your workspace' })
+  const accept = card.getByRole('button', { name: 'Accept Invitation', exact: true })
+  const signIn = card.getByRole('link', { name: 'Back to sign in' })
+  await expect(card.getByText('JH Studios', { exact: true })).toBeVisible()
+  await expect(card.getByText('Accept your invitation, then set a password to access your JH Studios workspace.')).toBeVisible()
+  await expect(signIn).toHaveAttribute('href', '/login')
+  await expect(accept).toHaveCSS('background-color', 'rgb(23, 97, 63)')
+  await expect(accept).toHaveCSS('justify-content', 'center')
+  await expect(accept.locator('svg')).toHaveCount(0)
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 700 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const cardBox = (await card.boundingBox())!
+    const buttonBox = (await accept.boundingBox())!
+    const linkBox = (await signIn.boundingBox())!
+    expect(cardBox.x + cardBox.width / 2).toBeCloseTo(width / 2)
+    expect(linkBox.y).toBeGreaterThan(buttonBox.y + buttonBox.height)
+    expect(buttonBox.width).toBe(await accept.evaluate(element => element.parentElement?.clientWidth))
+  }
+
+  let release!: () => void
+  mock.invitationGate = new Promise<void>(resolve => { release = resolve })
+  try {
+    await accept.click()
+    await expect(page.getByRole('status')).toHaveText('Verifying your invitation…')
+    await expect(page.getByLabel('New password')).toHaveCount(0)
+  } finally {
+    release()
+  }
+
+  const setup = page.getByRole('region', { name: 'Set up your password' })
+  await expect(setup.getByRole('status')).toHaveText('Invitation verified.')
+  await expect(setup.getByLabel('New password')).toHaveAttribute('autocomplete', 'new-password')
+  const save = setup.getByRole('button', { name: 'Save password' })
+  await expect(save).toBeVisible()
+  expect((await save.boundingBox())?.width).toBe((await setup.getByLabel('New password').boundingBox())?.width)
+  await setup.getByLabel('New password').fill(password)
+  await setup.getByLabel('Confirm password').fill('different-password')
+  await save.click()
+  await expect(setup.getByRole('alert')).toHaveText('The passwords do not match.')
+  expect(mock.passwordTargets).toEqual([])
+})
+
+test('an unavailable invitation offers sign-in without exposing password setup', async ({ page }) => {
+  const mock = await mockSupabase(page)
+  mock.rejectInvitation = true
+  await page.goto(inviteLink)
+  await page.getByRole('button', { name: 'Accept invitation' }).click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'This invitation is unavailable. It may have expired or been cancelled. Ask an administrator for a new link.',
+  )
+  await expect(page.getByLabel('New password')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Accept invitation' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
+  expect(mock.passwordTargets).toEqual([])
 })
 
 async function openRecoveryCallback(page: Page, mock: Awaited<ReturnType<typeof mockSupabase>>) {
