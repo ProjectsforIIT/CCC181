@@ -1,4 +1,4 @@
-"""Incremental synthetic staging release against the reviewed nine-version baseline."""
+"""Incremental synthetic staging release against the reviewed ten-version baseline."""
 import hashlib
 import json
 import os
@@ -10,9 +10,12 @@ from apply_disposable_migration_1 import cli
 from disposable_db import REF, VerificationError, database, psql
 from staging_release import BACKUP, backup
 
-FILENAME = "20261207120000_employee_reactivation.sql"
-DIGEST = "431ea23870be8defc879188f987fea3bfb9d34c2a0672e6f90b5340c7b251796"
-ARCHIVE = "staging-before-reactivation.sql.gpg"
+BASELINE_FILE = "20261207120000_employee_reactivation.sql"
+FILENAME = "20261207130000_remove_cancelled_invitations.sql"
+VERSION, NAME = FILENAME.removesuffix(".sql").split("_", 1)
+BASELINE_DIGEST = "431ea23870be8defc879188f987fea3bfb9d34c2a0672e6f90b5340c7b251796"
+DIGEST = "f85aca35bd50b2b4624c87e17341db16c6c1dd0dfb22ab1d7cc539ba33fe7cc3"
+ARCHIVE = "staging-before-invitation-removal.sql.gpg"
 TABLES = (
     "auth.users", "public.profiles", "identity_private.system_roles",
     "identity_private.invitations", "identity_private.identity_audit", "public.brands",
@@ -25,10 +28,11 @@ TABLES = (
 def checked_migrations():
     root = Path("supabase/migrations")
     expected = json.loads(Path(__file__).with_name("staging_migration_manifest.json").read_text())
+    expected[BASELINE_FILE] = BASELINE_DIGEST
     expected[FILENAME] = DIGEST
     actual = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(root.glob("*.sql"))}
-    if actual != expected or len(expected) != 10 or sorted(expected)[-1] != FILENAME:
-        raise VerificationError("Checkout does not match the reviewed ten-migration manifest.")
+    if actual != expected or len(expected) != 11 or sorted(expected)[-1] != FILENAME:
+        raise VerificationError("Checkout does not match the reviewed eleven-migration manifest.")
     return [name.split("_", 1)[0] for name in sorted(expected)], (root / FILENAME).read_text()
 
 
@@ -50,13 +54,13 @@ def inventory(pg):
 def dry_run(uri):
     executable = Path(os.environ["RUNNER_TEMP"]) / "jh-supabase-cli/node_modules/.bin/supabase"
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C",
-           "SUPABASE_HOME": str(BACKUP.parent / "staging-reactivation-cli")}
+           "SUPABASE_HOME": str(BACKUP.parent / "staging-invitation-removal-cli")}
     if cli(str(executable), ["--version"], env).strip() != "3.5.0":
         raise VerificationError("Expected Supabase CLI 3.5.0.")
     readonly = uri + "&" + urlencode({"options": "-c default_transaction_read_only=on"})
     plan = cli(str(executable), ["db", "push", f"--remote={readonly}", "--skip-vault", "--dry-run"], env)
     if re.findall(r"\b\d{14}_[\w]+\.sql\b", plan) != [FILENAME]:
-        raise VerificationError("Dry-run did not identify only the approved reactivation migration.")
+        raise VerificationError("Dry-run did not identify only the approved cancelled-invitation removal migration.")
 
 
 def assert_versions(versions):
@@ -74,7 +78,7 @@ def assert_versions(versions):
 
 
 def apply(pg, versions, sql, before):
-    delimiter = "$reviewed_reactivation$"
+    delimiter = "$reviewed_invitation_removal$"
     if delimiter in sql:
         raise VerificationError("Unexpected SQL delimiter in canonical migration.")
     counts = " OR ".join(f"(SELECT count(*) FROM {table}) <> {int(before['counts'][table])}" for table in TABLES)
@@ -87,7 +91,7 @@ def apply(pg, versions, sql, before):
         {assert_versions(versions[:-1])}
         {sql}
         INSERT INTO supabase_migrations.schema_migrations(version, name, statements)
-            VALUES ('20261207120000', 'employee_reactivation', ARRAY[{delimiter}{sql}{delimiter}]);
+            VALUES ('{VERSION}', '{NAME}', ARRAY[{delimiter}{sql}{delimiter}]);
         {assert_versions(versions)}
         DO $assert_records$
         BEGIN
@@ -95,6 +99,13 @@ def apply(pg, versions, sql, before):
                 SELECT 1 FROM storage.buckets WHERE id='jh-email-attachments' AND NOT public
             ) THEN
                 RAISE EXCEPTION 'Unexpected changes to staging records';
+            END IF;
+            IF to_regprocedure('public.identity_change_account(uuid,uuid,uuid,text)') IS NULL
+                OR NOT has_function_privilege('service_role', 'public.identity_remove_invitation(uuid,uuid,uuid)', 'EXECUTE')
+                OR has_function_privilege('anon', 'public.identity_remove_invitation(uuid,uuid,uuid)', 'EXECUTE')
+                OR has_function_privilege('authenticated', 'public.identity_remove_invitation(uuid,uuid,uuid)', 'EXECUTE')
+            THEN
+                RAISE EXCEPTION 'Unexpected staging identity function privileges';
             END IF;
         END
         $assert_records$;
@@ -114,7 +125,7 @@ def main(bindings):
     with database() as (pg, uri):
         before = inventory(pg)
         if before["versions"] != versions[:-1] or not before["private_bucket"]:
-            raise VerificationError("Expected exactly nine canonical versions and the private attachment bucket.")
+            raise VerificationError("Expected exactly ten canonical versions and the private attachment bucket.")
         dry_run(uri)
     if action == "backup":
         objects = before["counts"]["storage.objects"]
@@ -123,13 +134,13 @@ def main(bindings):
         # database() consumes the connection bindings. The caller retains them only within this runner.
         os.environ.update(bindings)
         backup(name=ARCHIVE, storage_objects=objects, include_work=True)
-        with (BACKUP.parent / "reactivation-baseline.json").open("x") as evidence:
+        with (BACKUP.parent / "invitation-removal-baseline.json").open("x") as evidence:
             json.dump(before, evidence)
-        print("Verified nine canonical versions and prepared an encrypted incremental backup.")
+        print("Verified ten canonical versions and prepared an encrypted incremental backup.")
         return
 
     evidence = json.loads((BACKUP / "evidence.json").read_text())
-    baseline = json.loads((BACKUP.parent / "reactivation-baseline.json").read_text())
+    baseline = json.loads((BACKUP.parent / "invitation-removal-baseline.json").read_text())
     if (evidence["commit"] != os.environ["GITHUB_SHA"] or evidence["target"] != REF
             or evidence["encrypted_sha256"] != hashlib.sha256((BACKUP / ARCHIVE).read_bytes()).hexdigest()
             or baseline != before):
@@ -139,7 +150,7 @@ def main(bindings):
         apply(pg, versions, sql, before)
         if inventory(pg) != dict(before, versions=versions):
             raise VerificationError("Post-apply history or staging inventory differs from the approved result.")
-    print("Verified ten canonical versions, unchanged record counts and the private attachment bucket.")
+    print("Verified eleven canonical versions, unchanged record counts and the private attachment bucket.")
 
 
 if __name__ == "__main__":

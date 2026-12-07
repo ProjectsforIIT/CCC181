@@ -1,4 +1,4 @@
-name: Release reactivation and invitation delivery to synthetic staging
+name: Release cancelled invitation removal to synthetic staging
 
 on:
   workflow_dispatch:
@@ -54,7 +54,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
         run: test -n "$SUPABASE_ACCESS_TOKEN"
 
-      - name: Verify nine migrations and retain an encrypted database backup
+      - name: Verify ten migrations and retain an encrypted database backup
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           BACKUP_FINGERPRINT: ${{ inputs.backup_fingerprint }}
@@ -63,26 +63,26 @@ jobs:
           STAGING_STORAGE_BACKUP_REFERENCE: ${{ inputs.storage_backup_reference }}
           DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
           DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
-        run: python3 -B supabase/tests/staging_reactivation_release.py
+        run: python3 -B supabase/tests/staging_invitation_removal_release.py
       - name: Retain encrypted backup before mutation
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: encrypted-staging-reactivation-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          name: encrypted-staging-invitation-removal-backup-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/staging-backup/
           if-no-files-found: error
           retention-days: 14
-      - name: Apply the single reviewed migration and verify ten versions
+      - name: Apply the single reviewed migration and verify eleven versions
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           STAGING_RELEASE_ACTION: apply
           DISPOSABLE_SUPABASE_DB_URL: ${{ secrets.DISPOSABLE_SUPABASE_DB_URL }}
           DISPOSABLE_SUPABASE_CA_CERT: ${{ secrets.DISPOSABLE_SUPABASE_CA_CERT }}
-        run: python3 -B supabase/tests/staging_reactivation_release.py
+        run: python3 -B supabase/tests/staging_invitation_removal_release.py
 
       - name: Deploy only identity-lifecycle after database verification
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_HOME: ${{ runner.temp }}/staging-reactivation-edge
+          SUPABASE_HOME: ${{ runner.temp }}/staging-invitation-removal-edge
         run: |
           set -euo pipefail
           cli="$RUNNER_TEMP/jh-supabase-cli/node_modules/.bin/supabase"
